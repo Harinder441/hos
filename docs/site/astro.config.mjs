@@ -7,11 +7,14 @@ const groups = [...new Set(PAGES.map((p) => p.group))].map((label) => ({
   items: PAGES.filter((p) => p.group === label).map((p) => `docs/${p.slug}`),
 }));
 
+// The public address of the site, for the sitemap and canonical links; set DOCS_SITE when deploying.
+const site = process.env.DOCS_SITE || 'https://hos-docs.example.com';
+// build:check sets these so the built pages open from file:// for the headless render.
+const base = process.env.DOCS_BASE ?? '/';
+
 export default defineConfig({
-  // The public address of the site, for the sitemap and canonical links; set DOCS_SITE when deploying.
-  site: process.env.DOCS_SITE || 'https://hos-docs.example.com',
-  // build:check sets these so the built pages open from file:// for the headless render.
-  base: process.env.DOCS_BASE ?? '/',
+  site,
+  base,
   outDir: process.env.DOCS_OUT ?? './dist',
   trailingSlash: 'always',
   integrations: [
@@ -20,6 +23,9 @@ export default defineConfig({
       description: 'Run your agents like a team that remembers.',
       logo: { src: './src/assets/mark.svg', alt: 'hos' },
       favicon: '/favicon.svg',
+      head: [
+        { tag: 'meta', attrs: { property: 'og:image', content: new URL(`${base.replace(/\/?$/, '/')}og.jpg`, site).href } },
+      ],
       social: [{ icon: 'github', label: 'GitHub', href: REPO }],
       editLink: { baseUrl: `${REPO}/edit/main/docs/site/` },
       customCss: [

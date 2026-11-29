@@ -18,6 +18,10 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const docs = (slug: string) => `${base}docs/${slug}/`;
 const gh = 'https://github.com/Harinder441';
 const shots = { s1, s2, s3, s4, s5, s7, s8, s9, s10 };
+const title = 'hos: run your agents like a team that remembers';
+const description = 'hos runs your coding agents as a team on your own computer: a lead, helpers, tasks and locks, approvals, and a brain in a git repo you own.';
+const canonical = new URL(base, Astro.site).href;
+const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
 const pic = { formats: ['avif'], fallbackFormat: 'webp' } as const;
 const card = { ...pic, widths: [400, 800], sizes: '(max-width: 820px) calc(100vw - 96px), 330px' };
 ---
@@ -28,8 +32,15 @@ const card = { ...pic, widths: [400, 800], sizes: '(max-width: 820px) calc(100vw
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>hos: run your agents like a team that remembers</title>
-<meta name="description" content="hos runs your coding agents as a team on your own computer: a lead, helpers, tasks and locks, approvals, and a brain in a git repo you own.">
+<title>{title}</title>
+<meta name="description" content={description}>
+<link rel="canonical" href={canonical}>
+<meta property="og:type" content="website">
+<meta property="og:url" content={canonical}>
+<meta property="og:title" content={title}>
+<meta property="og:description" content={description}>
+<meta property="og:image" content={ogImage}>
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml">
 </head>
 <body>
