@@ -460,7 +460,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
       inputSchema: {
         repo: z.string().min(1).max(200).describe('repo name of a workspace your topic uses (or the new repo name with path)'),
         branch: z.string().min(1).max(200).optional(),
-        base: z.string().min(1).max(200).optional().describe('branch or ref to cut the worktree from; default the root checkout branch'),
+        base: z.string().min(1).max(200).optional().describe('branch or ref to cut the worktree from; default the workspace rule base, else origin’s default branch, else the root checkout branch'),
         path: z.string().min(1).max(1000).optional().describe('absolute path of a new repo you created with git init'),
       },
     },

@@ -123,8 +123,11 @@ export async function fetchOrigin(repo: string, timeoutMs: number, branch?: stri
   return true;
 }
 
-export async function originDefaultBranch(repo: string): Promise<string | null> {
-  return (await maybe(repo, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'))?.replace(/^origin\//, '') ?? null;
+export async function originDefaultBranch(repo: string, timeoutMs: number): Promise<string | null> {
+  const live = await run('git', ['ls-remote', '--symref', 'origin', 'HEAD'], { cwd: repo, timeout: timeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
+    .then(({ stdout }) => /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(stdout)?.[1])
+    .catch(() => undefined);
+  return live ?? (await maybe(repo, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'))?.replace(/^origin\//, '') ?? null;
 }
 
 export async function compareRef(repo: string, base: string): Promise<string> {

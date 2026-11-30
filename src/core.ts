@@ -4720,7 +4720,7 @@ export class Hos {
 
   async defaultBase(project: Project): Promise<string> {
     const rule = ruleFor(await loadWorkspaceRules(this.options.brainDir), project);
-    return rule?.base ?? (await originDefaultBranch(project.path)) ?? (await currentBranch(project.path).catch(() => null)) ?? 'HEAD';
+    return rule?.base ?? (await originDefaultBranch(project.path, ORIGIN_HEAD_TIMEOUT_MS)) ?? (await currentBranch(project.path).catch(() => null)) ?? 'HEAD';
   }
 
   async freshBaseRef(project: Project, base: string): Promise<string> {
@@ -5439,6 +5439,7 @@ const LIMIT_RESUMED = '[hos] the Claude limit reset; carry on where you left off
 const LIMIT_RESUME_NOTE = 'hos resumes this chat when the limit resets.';
 const SWEEP_MS = 5 * MINUTE;
 const CREATE_FETCH_TIMEOUT_MS = 30_000;
+const ORIGIN_HEAD_TIMEOUT_MS = 10_000;
 const FETCH_TIMEOUT_MS = 60_000;
 const SUBAGENT_SETTLE_MS = 5_000;
 const HANDOFF_RUN = 'Run handoff';

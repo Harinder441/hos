@@ -114,6 +114,28 @@ test('workspace_create adds a worktree of a repo the topic uses, attaches it and
   expect(unknown.output).toContain('workspace_choose');
 });
 
+test('workspace_create without a base cuts from origin’s live default branch, not a stale cached origin/HEAD', async () => {
+  const hos = await startTestDaemon({ script: busScript });
+  const parent = await tempDir('hos-repos-');
+  const seed = await tempGitRepo('main', parent, 'seed');
+  git(seed, 'branch', 'build-setup-and-access');
+  git(parent, 'clone', '-q', '--bare', seed, 'origin.git');
+  const origin = join(parent, 'origin.git');
+  git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/build-setup-and-access');
+  git(parent, 'clone', '-q', origin, 'shop');
+  const shopRepo = join(parent, 'shop');
+  git(shopRepo, 'checkout', '-q', 'main');
+  git(origin, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+  const shop = await hos.client.createProject(shopRepo);
+  const root = await hos.client.createWorkspace({ projectId: shop.id, kind: 'root' });
+  const topic = await hos.client.createTopic({ title: 'Site', workspaceId: root.id });
+  const chat = await hos.client.createChat(topic.id);
+
+  const created = await call(hos, chat.id, 'workspace_create', { repo: 'shop', branch: 'feat/site' });
+
+  expect(created.output).toContain('on feat/site from main at');
+});
+
 test('workspace_create with a path registers a brand-new git init repo as a root workspace and attaches it; a known repo the topic doesn’t use is refused', async () => {
   const { hos, apiRepo, topic, chat } = await world();
   const fresh = join(await tempDir('hos-new-'), 'gadget');
