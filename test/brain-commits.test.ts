@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test } from 'vitest';
 import type { HosEvent } from '../src/api/types.js';
-import { cleanupAll, collect, git, startTestDaemon, tempGitRepo } from './harness.js';
+import { cleanupAll, collect, git, startTestDaemon, tempDir, tempGitRepo } from './harness.js';
 
 afterEach(cleanupAll);
 
@@ -67,4 +67,56 @@ test('a file with secret-like content is left out of the brain commit, the rest 
   await hos.client.sendMessage(chat.id, 'redacted');
   await stream.until(committedBy(null, 'notes/leak.md'));
   expect((await hos.client.doctorChecks()).some((item) => item.id === 'brain_commits')).toBe(false);
+});
+
+test('brain files a chat made through Bash, deletions included, commit when its turn ends while another chat is still running', async () => {
+  const brainDir = await tempGitRepo('main');
+  const folder = 'work/personal/2026-11-27-site';
+  await mkdir(join(brainDir, folder), { recursive: true });
+  await writeFile(join(brainDir, folder, 'old-shot.jpg'), 'old\n');
+  git(brainDir, 'add', '-A');
+  git(brainDir, 'commit', '-q', '-m', 'seed');
+  const release = join(await tempDir('hos-release-'), 'go');
+  const hos = await startTestDaemon({
+    brainDir,
+    policyFile: POLICY,
+    script: (input) =>
+      input === 'hold'
+        ? [{ tool: 'Bash', input: { command: 'wait' }, output: '', run: `while [ ! -f ${release} ]; do sleep 0.05; done` }, { delta: 'held' }]
+        : [
+            {
+              tool: 'Bash',
+              input: { command: 'build' },
+              output: '',
+              run: `mkdir -p ${folder}/assets && printf 'RIFF\\0\\1' > ${folder}/assets/a.webp && rm ${folder}/old-shot.jpg`,
+            },
+            { delta: 'built' },
+          ],
+  });
+  const stream = collect(hos.client);
+  const topic = await hos.client.createTopic({ title: 'Site' });
+  const lead = await hos.client.addTopicChat(topic.id);
+  const builder = await hos.client.addTopicChat(topic.id);
+
+  const approve = async (chatId: string) => {
+    const asked = (await stream.until((es) => es.some((e) => e.type === 'approval.requested' && e.chatId === chatId))).find(
+      (e) => e.type === 'approval.requested' && e.chatId === chatId,
+    ) as { approvalId: string };
+    await hos.client.decideApproval(asked.approvalId, 'approve');
+  };
+
+  await hos.client.sendMessage(lead.id, 'hold');
+  await approve(lead.id);
+  await hos.client.sendMessage(builder.id, 'build');
+  await approve(builder.id);
+  await stream.until((es) => es.some((e) => e.type === 'message.completed' && e.chatId === builder.id));
+  expect(stream.events.filter((e) => e.type === 'chat.state' && e.chatId === lead.id).at(-1)).toMatchObject({ state: 'running' });
+
+  try {
+    await expect.poll(() => git(brainDir, 'status', '--porcelain', '--untracked-files=all'), { timeout: 5_000 }).toBe('');
+    expect(git(brainDir, 'ls-tree', '-r', '--name-only', 'HEAD', '--', folder)).toBe(`${folder}/assets/a.webp`);
+  } finally {
+    await writeFile(release, '');
+    await stream.until((es) => es.some((e) => e.type === 'message.completed' && e.chatId === lead.id));
+  }
 });

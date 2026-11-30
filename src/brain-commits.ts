@@ -104,9 +104,7 @@ export class BrainCommits {
         }
       });
     }
-    this.enqueue(async () => {
-      if (!this.deps.busy()) await this.sweep();
-    });
+    this.enqueue(() => this.sweep());
   }
 
   commitPaths(paths: string[], subject: string): Promise<void> {
