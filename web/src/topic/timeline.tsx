@@ -569,7 +569,7 @@ function Row({ item, chat, roots, files }: { item: Exclude<TimelineItem, Step>; 
       if (item.role === 'assistant')
         return (
           <div className="prose" aria-busy={!item.done}>
-            <Markdown text={item.text} files={files} />
+            <Markdown text={item.text} files={{ ...files, topic: chat.topicId, chat: chat.id }} />
             {!item.done && <span className="caret" aria-hidden="true" />}
             {item.done && <When at={item.at} className="when msg-when" />}
           </div>

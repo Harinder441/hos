@@ -26,7 +26,7 @@ export const FILE_TYPES: Record<string, string> = {
 };
 
 export class HtmlFiles {
-  private grants = new Map<string, { dir: string; expires: number; canvas: boolean }>();
+  private grants = new Map<string, { dir: string; file: string; expires: number; canvas: boolean; page?: string; key?: string }>();
 
   constructor(private clock: Clock) {}
 
@@ -34,15 +34,31 @@ export class HtmlFiles {
     return this.grants.get(token)?.canvas === true;
   }
 
-  async open(path: string, canvas = false): Promise<{ url: string }> {
+  async open(path: string, canvas = false, page?: (file: string) => string): Promise<{ url: string; view?: string }> {
     if (!isAbsolute(path) || !HTML.test(path)) throw new HosError(400, 'only an absolute path to an .html or .htm file opens in a tab');
     const file = await realpath(path).catch(() => null);
     if (!file || !HTML.test(file) || !(await stat(file)).isFile()) throw new HosError(404, `no such HTML file: ${path}`);
     const now = this.clock.now();
     for (const [token, grant] of this.grants) if (grant.expires <= now) this.grants.delete(token);
     const token = randomBytes(16).toString('hex');
-    this.grants.set(token, { dir: dirname(file), expires: now + TTL_MS, canvas });
-    return { url: `/files/${token}/${encodeURIComponent(basename(file))}` };
+    const url = `/files/${token}/${encodeURIComponent(basename(file))}`;
+    if (!page) {
+      this.grants.set(token, { dir: dirname(file), file, expires: now + TTL_MS, canvas });
+      return { url };
+    }
+    this.grants.set(token, { dir: dirname(file), file, expires: now + TTL_MS, canvas, page: page(file), key: randomBytes(16).toString('hex') });
+    return { url, view: `/#/view/${token}` };
+  }
+
+  view(token: string): { url: string; file: string; page: string; key: string } | null {
+    const grant = this.grants.get(token);
+    if (!grant?.page || !grant.key || grant.expires <= this.clock.now()) return null;
+    return { url: `/files/${token}/${encodeURIComponent(basename(grant.file))}`, file: grant.file, page: grant.page, key: grant.key };
+  }
+
+  keyFor(token: string, file: string): string | null {
+    const grant = this.grants.get(token);
+    return grant?.key && grant.file === file ? grant.key : null;
   }
 
   async resolve(token: string, rest: string): Promise<string | null> {

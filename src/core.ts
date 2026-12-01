@@ -103,6 +103,7 @@ import {
 import { Bus, COMPUTER_SHA_META, ftsQuery, searchWords, senderLabel, tokens, type BusLimits, type BusReply } from './bus.js';
 import { Tasks, taskRef } from './tasks.js';
 import { Canvases, canvasOn } from './canvas/canvases.js';
+import { Pages } from './pages/pages.js';
 import { validateCommand } from './cli/common.js';
 import type { TasksSource } from './plugins/types.js';
 import { checkHandoff, checkHandoffText, handoffStats, salvageHandoff, writeNew } from './handoff.js';
@@ -353,6 +354,7 @@ export class Hos {
   private readonly locks: Locks;
   private readonly tasks: Tasks;
   readonly canvases: Canvases;
+  readonly pages: Pages;
   private readonly shellTrees = new Map<string, { chatId: string; tree: string; edited: Set<string> }>();
   private readonly editsInFlight = new Map<string, { chatId: string; path: string }>();
   private brainRecords: Promise<unknown> = Promise.resolve();
@@ -385,6 +387,19 @@ export class Hos {
     });
     this.tasks = new Tasks(store, (body, write) => this.record(body, write), clock, (before, after) => this.syncMirror(before, after));
     this.canvases = new Canvases(store, (body, write) => this.record(body, write), clock, (chatId, text, canvas) => this.deliverLater(chatId, text, undefined, canvas), () => this.bus.brainDir);
+    this.pages = new Pages(
+      store,
+      clock,
+      {
+        start: (topicId, profile) => this.addTopicChat(topicId, profile ? { profile } : {}),
+        send: (chatId, text) => {
+          const killSwitch = this.killSwitchFor(this.store.getChat(chatId)!.topicId);
+          if (killSwitch) throw new HosError(409, `the ${killSwitch} kill switch is on; lift it before sending`);
+          return this.deliverLater(chatId, text);
+        },
+      },
+      () => this.bus.brainDir,
+    );
     this.servers = new Servers({
       store,
       tmux,
