@@ -1,6 +1,6 @@
 .pv {
-  display: grid;
-  grid-template-rows: auto auto 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100dvh;
   background: var(--kerb);
   color: var(--ink);
@@ -76,6 +76,7 @@
 .pv-body {
   position: relative;
   display: flex;
+  flex: 1;
   min-height: 0;
 }
 

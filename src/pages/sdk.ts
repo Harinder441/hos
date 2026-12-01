@@ -249,7 +249,8 @@ post({ type: 'ready' });
 const CHROME_OFF = /<meta\b(?=[^>]*\bname\s*=\s*["']?hos:chrome["'\s>])(?=[^>]*\bcontent\s*=\s*["']?off["'\s/>])[^>]*>/i;
 
 export function chromeOff(html: string): boolean {
-  return CHROME_OFF.test(html);
+  const end = /<\/head\s*>|<body[\s>]/i.exec(html);
+  return CHROME_OFF.test(end ? html.slice(0, end.index) : html);
 }
 
 export function withSdk(html: string, key: string | null): string {

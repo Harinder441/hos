@@ -53,6 +53,8 @@ test('a chat link opens a view: the page knows its topic and chat from the click
   const other = await (await get(view.url.replace('page.html', 'other.html'))).text();
   expect(other).toContain('const KEY = null;');
 
+  await writeFile(join(brainDir, 'work/notes/page.html'), PAGE.replace('</body>', '<script>const tip = \'<meta name="hos:chrome" content="off">\';</script></body>'));
+  expect((await open()).chrome).toBe(true);
   await writeFile(join(brainDir, 'work/notes/page.html'), PAGE.replace('<title>', '<meta name="hos:chrome" content="off"><title>'));
   expect((await open()).chrome).toBe(false);
   expect(await (await get(view.url)).text()).not.toContain('window.hos');
