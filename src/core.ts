@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, unwatchFile, watchFile } from 'node:fs';
-import { mkdir, readFile, rename, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat } from 'node:fs/promises';
 import { homedir, hostname, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
@@ -2884,12 +2884,21 @@ export class Hos {
   private async isPingPong(sender: Chat, target: Chat): Promise<boolean> {
     const topic = this.store.getTopic(sender.topicId)!;
     const tree = await snapshotTree(this.place(topic).path).catch(() => '');
-    const mark = `${this.store.progressMark(topic.id)}:${tree}`;
+    const mark = `${this.store.progressMark(topic.id)}:${tree}:${await this.scratchMark(topic)}`;
     const key = [sender.id, target.id].sort().join(':');
     const previous = this.pairs.get(key);
     const count = previous?.mark === mark ? previous.count + (previous.last === sender.id ? 0 : 1) : 1;
     this.pairs.set(key, { last: sender.id, count, mark });
     return count >= PING_PONG_ROUND_TRIPS * 2;
+  }
+
+  private async scratchMark(topic: Topic): Promise<string> {
+    if (!this.options.brainDir) return '';
+    const dir = join(this.options.brainDir, '.context', 'topics', topic.statusTopic, 'scratch');
+    const files = (await readdir(dir, { recursive: true }).catch(() => [])).sort();
+    const hash = createHash('sha256');
+    for (const file of files) hash.update(`${file}:${await stat(join(dir, file)).then((s) => `${s.size}:${s.mtimeMs}`, () => '')}\n`);
+    return hash.digest('hex');
   }
 
   private freezePair(a: Chat, b: Chat): void {
