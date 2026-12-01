@@ -39,6 +39,7 @@ const waiters = {};
 const settle = (id) => { if (answers[id] && waiters[id]) { waiters[id].forEach((r) => r(answers[id])); delete waiters[id]; } };
 let report = {};
 let notes = [];
+let alias = null;
 const hos = {
   version: 1,
   mode: shell ? 'hos' : 'shim',
@@ -71,14 +72,18 @@ const hos = {
   report: (patch) => {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return;
     report = Object.assign({}, report, patch);
-    post({ type: 'report', patch });
+    if (shell) post({ type: 'report', patch });
+    else if (window.hosCanvas && window.hosCanvas !== alias) window.hosCanvas.set(patch);
   },
-  submit: () => post({ type: 'submit' }),
+  submit: () => {
+    if (shell) post({ type: 'submit' });
+    else if (window.hosCanvas && window.hosCanvas !== alias) window.hosCanvas.request();
+  },
   on,
   size: () => {},
 };
 window.hos = hos;
-if (!window.hosCanvas) window.hosCanvas = { get state() { return report; }, set: hos.report, request: hos.submit, size: hos.size };
+if (!window.hosCanvas) window.hosCanvas = alias = { get state() { return report; }, set: hos.report, request: hos.submit, size: hos.size };
 if (!shell) return;
 
 const editable = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || ''));

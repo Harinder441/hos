@@ -237,6 +237,8 @@ test('an html block must be a page in the brain; its grant serves it with no net
   const body = await page.text();
   expect(body.indexOf('window.hosCanvas')).toBeGreaterThan(body.indexOf('<head>'));
   expect(body.indexOf('window.hosCanvas')).toBeLessThan(body.indexOf('<title>'));
+  expect(body).toContain('const KEY = null;');
+  expect(body.indexOf('window.hos = hos')).toBeLessThan(body.indexOf('window.hosCanvas=api'));
 
   await expect(hos.client.submitCanvas(topic.id, 'C1', { a: { h1: { blob: 'x'.repeat(17_000) } }, view: {} })).rejects.toThrow(/nothing to send/);
   const { text } = await hos.client.submitCanvas(topic.id, 'C1', { a: { h1: { selected: 'redis' } }, view: {} });

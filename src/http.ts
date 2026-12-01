@@ -1245,7 +1245,7 @@ async function serveShared(files: HtmlFiles, token: string, rest: string, res: S
     'referrer-policy': 'no-referrer',
     'cache-control': 'no-store',
   });
-  if (canvas && /\.html?$/i.test(file)) return void res.end(withBridge(await readFile(file, 'utf8')));
+  if (canvas && /\.html?$/i.test(file)) return void res.end(withSdk(withBridge(await readFile(file, 'utf8')), null));
   if (/\.html?$/i.test(file)) {
     const html = await readFile(file, 'utf8');
     return void res.end(chromeOff(html) ? html : withSdk(html, files.keyFor(token, file)));
