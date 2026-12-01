@@ -13,6 +13,7 @@ import type { ComposerConfig, ConfigSave, HarnessChoice, HosEvent, ModelsConfig,
 import { codePrHref } from './api/types.js';
 import { handleBusRequest } from './bus-http.js';
 import { CANVAS_CSP, withBridge } from './canvas/bridge.js';
+import { chromeOff, withSdk } from './pages/sdk.js';
 import { HosError, type Hos } from './core.js';
 import { ATTACHMENT_MAX_BYTES } from './attachments.js';
 import type { Computers } from './computers.js';
@@ -372,6 +373,14 @@ export function createHttpServer(
     ['PUT', /^\/api\/topics\/([^/]+)\/canvases\/(C\d+)\/draft$/, async (body, [topicId, ref]) => hos.canvases.saveDraft(decodeURIComponent(topicId!), ref!, body)],
     ['POST', /^\/api\/topics\/([^/]+)\/canvases\/(C\d+)\/submit$/, (body, [topicId, ref]) => hos.canvases.submit(decodeURIComponent(topicId!), ref!, body)],
     ['POST', /^\/api\/topics\/([^/]+)\/canvases\/(C\d+)\/show$/, async (_, [topicId, ref]) => hos.canvases.show(decodeURIComponent(topicId!), ref!)],
+    ['GET', /^\/api\/pages\/(p[0-9a-f]{16})$/, async (_, [id]) => hos.pages.view(id!)],
+    ['POST', /^\/api\/pages\/(p[0-9a-f]{16})\/storage$/, async (body, [id]) => hos.pages.storage(id!, body)],
+    ['POST', /^\/api\/pages\/(p[0-9a-f]{16})\/notes$/, async (body, [id]) => hos.pages.addNote(id!, body)],
+    ['DELETE', /^\/api\/pages\/(p[0-9a-f]{16})\/notes\/(N\d+)$/, async (_, [id, ref]) => hos.pages.deleteNote(id!, ref!)],
+    ['POST', /^\/api\/pages\/(p[0-9a-f]{16})\/asks$/, async (body, [id]) => hos.pages.ask(id!, body)],
+    ['POST', /^\/api\/pages\/(p[0-9a-f]{16})\/answers$/, async (body, [id]) => hos.pages.answer(id!, body)],
+    ['POST', /^\/api\/pages\/(p[0-9a-f]{16})\/report$/, async (body, [id]) => hos.pages.report(id!, body)],
+    ['POST', /^\/api\/pages\/(p[0-9a-f]{16})\/send$/, (body, [id]) => hos.pages.send(id!, body)],
     ['GET', /^\/api\/topics\/([^/]+)\/tasks$/, async (_, [topicId]) => hos.listTasks(decodeURIComponent(topicId!))],
     ['POST', /^\/api\/topics\/([^/]+)\/tasks$/, async (body, [topicId]) => hos.addTask(decodeURIComponent(topicId!), taskInput(body))],
     [
@@ -875,7 +884,20 @@ function serviceRoutes(services: Services, hos: Hos): Array<[string, RegExp, Han
   return [
     ['POST', /^\/api\/(?:code|px0)$/, (body) => (hos.requireReadyAt(text(body, 'path')), services.codeView.open(text(body, 'path'), optionalText(body, 'file')))],
     ['POST', /^\/api\/code\/pr$/, (body) => openPrLink(hos, services, text(body, 'url'), text(body, 'topic'))],
-    ['POST', /^\/api\/files\/open$/, (body) => services.files.open(text(body, 'path'))],
+    [
+      'POST',
+      /^\/api\/files\/open$/,
+      (body) => services.files.open(text(body, 'path'), false, (file) => hos.pages.open(file, { topic: optionalText(body, 'topic'), chat: optionalText(body, 'chat') }).id),
+    ],
+    [
+      'GET',
+      /^\/api\/views\/([0-9a-f]+)$/,
+      async (_, [token]) => {
+        const view = services.files.view(token!);
+        if (!view) throw new HosError(404, 'this page link has expired; open the page again from its chat');
+        return { url: view.url, key: view.key, chrome: !chromeOff(await readFile(view.file, 'utf8').catch(() => '')), page: hos.pages.view(view.page) };
+      },
+    ],
     [
       'POST',
       /^\/api\/topics\/([^/]+)\/canvases\/(C\d+)\/html$/,
@@ -1224,6 +1246,10 @@ async function serveShared(files: HtmlFiles, token: string, rest: string, res: S
     'cache-control': 'no-store',
   });
   if (canvas && /\.html?$/i.test(file)) return void res.end(withBridge(await readFile(file, 'utf8')));
+  if (/\.html?$/i.test(file)) {
+    const html = await readFile(file, 'utf8');
+    return void res.end(chromeOff(html) ? html : withSdk(html, files.keyFor(token, file)));
+  }
   createReadStream(file).pipe(res);
 }
 

@@ -9,6 +9,7 @@ import { Home } from './home/Home.js';
 import { client, useHash } from './lib.js';
 import { deskTitle, needsYou, topicOfChat } from './model/index.js';
 import { NewChat } from './new/NewChat.js';
+import { PageView, VIEW_HASH } from './pages/PageView.js';
 import { ActionsView, AuditView, GovernorView, KeeperView, ServersView } from './Ops.js';
 import { SettingsPage } from './settings/SettingsPage.js';
 import { FirstRun, useFirstRun } from './setup/FirstRun.js';
@@ -27,7 +28,8 @@ import './styles/shell.css';
 const SnagsPage = lazy(() => import('./snags/SnagsPage.js'));
 
 export function App() {
-  return <Gate>{location.hash.startsWith(CODE_PR_HASH) ? <CodePr /> : <Hos />}</Gate>;
+  const [hash] = useHash();
+  return <Gate>{hash.startsWith(CODE_PR_HASH) ? <CodePr /> : hash.startsWith(VIEW_HASH) ? <PageView key={hash} /> : <Hos />}</Gate>;
 }
 
 const BATCH_MS = 32;

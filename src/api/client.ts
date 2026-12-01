@@ -5,6 +5,7 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import type { Canvas, Draft } from '../canvas/types.js';
+import type { Anchor, PageView } from '../pages/types.js';
 import type {
   ActionList,
   ActionRun,
@@ -511,8 +512,44 @@ export class HosClient {
     return this.request('POST', '/api/code/pr', { url, topic });
   }
 
-  openFile(path: string): Promise<{ url: string }> {
-    return this.request('POST', '/api/files/open', { path });
+  openFile(path: string, from: { topic?: string; chat?: string } = {}): Promise<{ url: string; view?: string }> {
+    return this.request('POST', '/api/files/open', { path, ...from });
+  }
+
+  pageView(token: string): Promise<{ url: string; key: string; chrome: boolean; page: PageView }> {
+    return this.request('GET', `/api/views/${encodeURIComponent(token)}`);
+  }
+
+  page(id: string): Promise<PageView> {
+    return this.request('GET', `/api/pages/${encodeURIComponent(id)}`);
+  }
+
+  pageStorage(id: string, op: Record<string, unknown>): Promise<{ value?: unknown; keys?: string[]; items?: Record<string, unknown> }> {
+    return this.request('POST', `/api/pages/${encodeURIComponent(id)}/storage`, op);
+  }
+
+  addPageNote(id: string, note: { kind: 'comment'; text: string; anchor: Anchor } | { kind: 'feedback'; text: string }): Promise<PageView> {
+    return this.request('POST', `/api/pages/${encodeURIComponent(id)}/notes`, note);
+  }
+
+  deletePageNote(id: string, ref: string): Promise<PageView> {
+    return this.request('DELETE', `/api/pages/${encodeURIComponent(id)}/notes/${encodeURIComponent(ref)}`);
+  }
+
+  pageAsk(id: string, ask: { id: string; q: string; options?: string[]; recommend?: number; free?: boolean }): Promise<PageView> {
+    return this.request('POST', `/api/pages/${encodeURIComponent(id)}/asks`, ask);
+  }
+
+  pageAnswer(id: string, answer: { id: string; value: string; via: 'page' | 'shell' }): Promise<PageView> {
+    return this.request('POST', `/api/pages/${encodeURIComponent(id)}/answers`, answer);
+  }
+
+  pageReport(id: string, patch: Record<string, unknown>): Promise<PageView> {
+    return this.request('POST', `/api/pages/${encodeURIComponent(id)}/report`, { patch });
+  }
+
+  sendPage(id: string, fresh = false): Promise<{ chatId: string; spawned: boolean; text: string; page: PageView }> {
+    return this.request('POST', `/api/pages/${encodeURIComponent(id)}/send`, fresh ? { fresh } : {});
   }
 
   canvas(topicId: string, ref: string): Promise<Canvas> {

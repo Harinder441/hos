@@ -29,6 +29,7 @@ import type {
 } from './api/types.js';
 import { eventSummary } from './summary.js';
 import type { Canvas } from './canvas/types.js';
+import type { Page, PageNote } from './pages/types.js';
 
 const TOPICS_TABLE = `CREATE TABLE IF NOT EXISTS topics (
   id TEXT PRIMARY KEY,
@@ -343,6 +344,37 @@ CREATE TABLE IF NOT EXISTS computer_outbox (
   from_chat_id TEXT,
   text TEXT NOT NULL,
   created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pages (
+  id TEXT PRIMARY KEY,
+  file TEXT NOT NULL,
+  topic_id TEXT NOT NULL,
+  chat_id TEXT,
+  follow_chat_id TEXT,
+  sends INTEGER NOT NULL,
+  asks TEXT NOT NULL,
+  report TEXT NOT NULL,
+  sent_report TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (file, topic_id)
+);
+CREATE TABLE IF NOT EXISTS page_storage (
+  page_id TEXT NOT NULL REFERENCES pages(id),
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (page_id, key)
+);
+CREATE TABLE IF NOT EXISTS page_notes (
+  page_id TEXT NOT NULL REFERENCES pages(id),
+  ref TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('comment', 'feedback')),
+  text TEXT NOT NULL,
+  anchor TEXT,
+  sent_to TEXT,
+  sent_at INTEGER,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (page_id, ref)
 );
 `;
 
@@ -2001,6 +2033,61 @@ export class Store {
     return Math.max(0, ...refs.map((r) => Number(/^C(\d+)$/.exec(r.ref)?.[1] ?? 0))) + 1;
   }
 
+  savePage(p: Page): void {
+    this.db
+      .prepare(
+        `INSERT INTO pages (id, file, topic_id, chat_id, follow_chat_id, sends, asks, report, sent_report, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET chat_id = excluded.chat_id, follow_chat_id = excluded.follow_chat_id, sends = excluded.sends, asks = excluded.asks,
+         report = excluded.report, sent_report = excluded.sent_report, updated_at = excluded.updated_at`,
+      )
+      .run(p.id, p.file, p.topicId, p.chatId, p.followChatId, p.sends, JSON.stringify(p.asks), JSON.stringify(p.report), p.sentReport, p.createdAt, p.updatedAt);
+  }
+
+  page(id: string): Page | undefined {
+    const row = this.db.prepare('SELECT * FROM pages WHERE id = ?').get(id) as PageRow | undefined;
+    return row && toPage(row);
+  }
+
+  pageFor(file: string, topicId: string): Page | undefined {
+    const row = this.db.prepare('SELECT * FROM pages WHERE file = ? AND topic_id = ?').get(file, topicId) as PageRow | undefined;
+    return row && toPage(row);
+  }
+
+  pageStorage(pageId: string): Array<{ key: string; value: string }> {
+    return this.db.prepare('SELECT key, value FROM page_storage WHERE page_id = ? ORDER BY key').all(pageId) as Array<{ key: string; value: string }>;
+  }
+
+  setPageStorage(pageId: string, key: string, value: string | null): void {
+    if (value === null) this.db.prepare('DELETE FROM page_storage WHERE page_id = ? AND key = ?').run(pageId, key);
+    else this.db.prepare('INSERT INTO page_storage (page_id, key, value) VALUES (?, ?, ?) ON CONFLICT (page_id, key) DO UPDATE SET value = excluded.value').run(pageId, key, value);
+  }
+
+  pageNotes(pageId: string): PageNote[] {
+    return (this.db.prepare('SELECT * FROM page_notes WHERE page_id = ? ORDER BY created_at, rowid').all(pageId) as PageNoteRow[]).map(toPageNote);
+  }
+
+  addPageNote(pageId: string, note: Pick<PageNote, 'kind' | 'text' | 'anchor' | 'createdAt'>): string {
+    const refs = this.db.prepare('SELECT ref FROM page_notes WHERE page_id = ?').all(pageId) as Array<{ ref: string }>;
+    const ref = `N${Math.max(0, ...refs.map((r) => Number(/^N(\d+)$/.exec(r.ref)?.[1] ?? 0))) + 1}`;
+    this.db
+      .prepare('INSERT INTO page_notes (page_id, ref, kind, text, anchor, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(pageId, ref, note.kind, note.text, note.anchor ? JSON.stringify(note.anchor) : null, note.createdAt);
+    return ref;
+  }
+
+  deletePageNote(pageId: string, ref: string): boolean {
+    return this.db.prepare('DELETE FROM page_notes WHERE page_id = ? AND ref = ?').run(pageId, ref).changes > 0;
+  }
+
+  markPageSent(page: Page, refs: string[], chatId: string, at: number): void {
+    const mark = this.db.prepare('UPDATE page_notes SET sent_to = ?, sent_at = ? WHERE page_id = ? AND ref = ?');
+    this.db.transaction(() => {
+      refs.forEach((ref) => mark.run(chatId, at, page.id, ref));
+      this.savePage(page);
+    })();
+  }
+
   nextTaskNumber(topicId: string): number {
     const refs = this.db.prepare('SELECT ref FROM tasks WHERE topic_id = ?').all(topicId) as Array<{ ref: string }>;
     return Math.max(0, ...refs.map((r) => Number(/^T(\d+)$/.exec(r.ref)?.[1] ?? 0))) + 1;
@@ -2378,6 +2465,58 @@ function toCanvas(row: CanvasRow): Canvas {
     state: row.state,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+interface PageRow {
+  id: string;
+  file: string;
+  topic_id: string;
+  chat_id: string | null;
+  follow_chat_id: string | null;
+  sends: number;
+  asks: string;
+  report: string;
+  sent_report: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+function toPage(row: PageRow): Page {
+  return {
+    id: row.id,
+    file: row.file,
+    topicId: row.topic_id,
+    chatId: row.chat_id,
+    followChatId: row.follow_chat_id,
+    sends: row.sends,
+    asks: JSON.parse(row.asks),
+    report: JSON.parse(row.report),
+    sentReport: row.sent_report,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+interface PageNoteRow {
+  ref: string;
+  kind: PageNote['kind'];
+  text: string;
+  anchor: string | null;
+  sent_to: string | null;
+  sent_at: number | null;
+  created_at: number;
+}
+
+function toPageNote(row: PageNoteRow): PageNote {
+  return {
+    ref: row.ref,
+    kind: row.kind,
+    text: row.text,
+    anchor: row.anchor ? JSON.parse(row.anchor) : null,
+    sentTo: row.sent_to,
+    sentAt: row.sent_at,
+    createdAt: row.created_at,
   };
 }
 

@@ -5,6 +5,8 @@ import { Icon } from '../shell/icons.js';
 export interface FileRoots {
   known: string[];
   relativeTo: string | undefined;
+  topic?: string;
+  chat?: string;
 }
 
 const Files = createContext<FileRoots>({ known: [], relativeTo: undefined });
@@ -65,7 +67,10 @@ function FileLink({ path, children }: { path: string; children: ReactNode }) {
           className="md-open-tab"
           aria-label={`Open ${html} in a new tab`}
           title="Open in a new tab"
-          onClick={() => void openTab(() => client.openFile(html))}
+          onClick={() => void openTab(async () => {
+            const opened = await client.openFile(html, { ...(files.topic ? { topic: files.topic } : {}), ...(files.chat ? { chat: files.chat } : {}) });
+            return { url: opened.view ?? opened.url };
+          })}
         >
           <Icon id="i-external" />
         </button>
