@@ -40,7 +40,7 @@ test('a handoff passes with a PROGRESS.md that cites no decision or question ref
   expect(events.some((e) => e.type === 'handoff.rejected')).toBe(false);
 });
 
-async function refreshWithBranch(branch: string): Promise<{ output: string; repo: string; brainDir: string }> {
+async function refreshWithBranch(branch: string, file = ''): Promise<{ output: string; repo: string; brainDir: string }> {
   const brainDir = await tempGitRepo();
   const repo = await tempGitRepo('main', await tempDir('hos-parent-'));
   git(repo, 'branch', 'rate-limit');
@@ -58,7 +58,7 @@ async function refreshWithBranch(branch: string): Promise<{ output: string; repo
   const hos = await startTestDaemon({ brainDir, script });
   const project = await hos.client.createProject(repo);
   const topic = await newTopic(hos.client, project.id, 'limits');
-  where = `- Path: \`${topic.workDir}\`\n- Branch: \`${branch}\``;
+  where = `- Path: \`${join(topic.workDir!, file)}\`\n- Branch: \`${branch}\``;
   const chat = await hos.client.addTopicChat(topic.id, { profile: 'lead' });
   const stream = collect(hos.client);
   await hos.client.sendMessage(chat.id, 'start');
@@ -78,4 +78,8 @@ test('a refused Where branch names the git repo and the workspaces hos looked in
   const { output, repo, brainDir } = await refreshWithBranch('nowhere');
   expect(output).toContain(`the branch nowhere does not exist in the git repo at ${await realpath(brainDir)} or in the topic's workspaces (`);
   expect(output).toContain(basename(repo));
+});
+
+test('a refresh accepts a Where path that names a file, with the branch of the repo that holds it', async () => {
+  expect((await refreshWithBranch('main', 'PROGRESS.md')).output).toContain('Refresh accepted');
 });

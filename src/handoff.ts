@@ -44,11 +44,13 @@ async function checkTarget(text: string, targetOf: (path: string) => string, wor
   const path = written && targetOf(written);
   const branch = whereValue(text, 'Branch');
   if (!path || !branch) return ['the Where section must have a "- Path:" line and a "- Branch:" line'];
-  if (!(await stat(path).then((s) => s.isDirectory(), () => false))) return [`the target ${path} does not exist`];
+  const found = await stat(path).catch(() => undefined);
+  if (!found) return [`the target ${path} does not exist`];
+  const base = found.isDirectory() ? path : dirname(path);
   const has = (dir: string) => run('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
-  if (await has(path)) return [];
+  if (await has(base)) return [];
   for (const workspace of workspaces) if (await has(workspace)) return [];
-  const repo = await run('git', ['-C', path, 'rev-parse', '--show-toplevel']).then(({ stdout }) => stdout.trim(), () => path);
+  const repo = await run('git', ['-C', base, 'rev-parse', '--show-toplevel']).then(({ stdout }) => stdout.trim(), () => base);
   const also = workspaces.length ? ` or in the topic's workspaces (${workspaces.join(', ')})` : '';
   return [`the branch ${branch} does not exist in the git repo at ${repo}${also}`];
 }
