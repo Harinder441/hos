@@ -1320,6 +1320,10 @@
   margin-left: auto;
 }
 
+.composer .queue .btn + .btn {
+  margin-left: 0;
+}
+
 .composer textarea {
   display: block;
   width: 100%;

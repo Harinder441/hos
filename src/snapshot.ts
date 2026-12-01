@@ -5,7 +5,7 @@ const TIMELINE_CAP = 200;
 const RECENT_MS = 24 * 60 * 60_000;
 const ENDED = new Set<ChatState>(['done', 'failed', 'killed', 'archived', 'handed_off']);
 // Bump on any change to how events fold (api/state.ts applyEvent, State, or this file); a saved fold of another version is rebuilt.
-export const FOLD_VERSION = 2;
+export const FOLD_VERSION = 3;
 
 export class UiFold {
   private state: State = initialState;

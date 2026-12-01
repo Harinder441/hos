@@ -274,6 +274,18 @@ export class HosClient {
     await this.post(`/api/chats/${encodeURIComponent(chatId)}/messages`, { text, ...(attachments?.length ? { attachments } : {}) });
   }
 
+  async queueMessage(chatId: string, text: string): Promise<void> {
+    await this.post(`/api/chats/${encodeURIComponent(chatId)}/queue`, { text });
+  }
+
+  async unqueueMessage(chatId: string): Promise<void> {
+    await this.request('DELETE', `/api/chats/${encodeURIComponent(chatId)}/queue`);
+  }
+
+  async steerQueued(chatId: string, text?: string): Promise<void> {
+    await this.post(`/api/chats/${encodeURIComponent(chatId)}/queue/steer`, { text });
+  }
+
   async decideApproval(
     approvalId: string,
     decision: ApprovalDecision,

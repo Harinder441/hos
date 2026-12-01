@@ -644,6 +644,7 @@ export type EventBody =
   | { type: 'lock.released'; lock: Lock; reason: LockRelease }
   | { type: 'task.updated'; task: Task }
   | { type: 'chat.queued'; chatId: string; priority: number; reason: string }
+  | { type: 'chat.pending'; chatId: string; text: string | null }
   | { type: 'chat.suspended'; chatId: string; suspended: boolean }
   | { type: 'chat.restarted'; chatId: string }
   | { type: 'context.refresh_requested'; chatId: string }
