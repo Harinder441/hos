@@ -1558,6 +1558,48 @@ export class Hos {
     if (plan && awaitsApproval(plan) && isImplement(text)) await this.approvePlan(plan);
   }
 
+  queueMessage(chatId: string, text: string): void {
+    const chat = this.requireChat(chatId);
+    this.setPending(chat, [this.store.meta(PENDING_META + chat.lineageId), text.trim()].filter(Boolean).join('\n'));
+    this.sendPending(chatId);
+  }
+
+  unqueueMessage(chatId: string): void {
+    this.setPending(this.requireChat(chatId), null);
+  }
+
+  async steerQueued(chatId: string, text = ''): Promise<void> {
+    const chat = this.requireChat(chatId);
+    const message = [this.store.meta(PENDING_META + chat.lineageId), text.trim()].filter(Boolean).join('\n');
+    if (!message) return;
+    this.setPending(chat, null);
+    try {
+      await this.sendMessage(chatId, message);
+    } catch (error) {
+      this.setPending(chat, message);
+      throw error;
+    }
+  }
+
+  private setPending(chat: Chat, text: string | null): void {
+    const key = PENDING_META + chat.lineageId;
+    this.record({ type: 'chat.pending', chatId: chat.id, text }, () => (text ? this.store.setMeta(key, text) : this.store.deleteMeta(key)));
+  }
+
+  private sendPending(chatId: string): void {
+    setImmediate(() => {
+      const chat = this.store.getChat(chatId);
+      if (this.stopped || !chat || !SENDS_PENDING.has(chat.state) || this.isRunning(chat) || this.inTurn.has(chatId) || this.inTerminal.has(chatId)) return;
+      const text = this.store.meta(PENDING_META + chat.lineageId);
+      if (!text) return;
+      this.setPending(chat, null);
+      this.sendMessage(chatId, text).catch((error: Error) => {
+        this.setPending(chat, text);
+        console.error(`sending the queued message to chat ${chatId} failed: ${error.message}`);
+      });
+    });
+  }
+
   async spawn(parentId: string, request: SpawnRequest, options: SpawnOptions = {}): Promise<BusReply & { chatId?: string }> {
     const parent = this.store.getChat(parentId)!;
     const topic = this.store.getTopic(parent.topicId)!;
@@ -4417,6 +4459,7 @@ export class Hos {
     if (ENDED_STATES.has(state)) this.locks.releaseChat(chatId, 'ended');
     if (!isBusy(state)) for (const wake of [...(this.waiters.get(chatId) ?? [])]) wake();
     if (!isBusy(state)) this.pump();
+    if (SENDS_PENDING.has(state)) this.sendPending(chatId);
   }
 
   private waitReply(callerId: string, chatId: string): BusReply {
@@ -5420,6 +5463,8 @@ const ONE_LINE_CHARS = 200;
 
 const HOUR = 60 * MINUTE;
 const HISTORY_META = 'history.last.';
+const PENDING_META = 'pending.message.';
+const SENDS_PENDING = new Set<ChatState>(['idle', 'waiting_input', 'done']);
 const RELAY_WINDOW_MS = 2 * HOUR;
 const NOTICE_INTERVAL_MS = MINUTE;
 const POLICY_POLL_MS = 1_000;

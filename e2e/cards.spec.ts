@@ -84,7 +84,7 @@ test('an approval is one line with where it runs, Details unfold the reason and 
   expect(existsSync(join(repo, 'no.txt'))).toBe(false);
 });
 
-test('the composer offers model and effort in one picker, Stop pauses the chat, the next message resumes it, and the queued line shows only while a message waits', async ({
+test('the composer offers model and effort in one picker, Stop pauses the chat, the next message resumes it, and the queued line shows only while a message waits, until it is deleted', async ({
   page,
 }, info) => {
   const { topicId } = await newTopic({ title: `stop-${info.project.name}`, repo: tempGitRepo() });
@@ -110,10 +110,16 @@ test('the composer offers model and effort in one picker, Stop pauses the chat, 
   await expect(queued).toHaveCount(0);
 
   await send(page, long);
+  await expect(stop).toBeVisible();
+  await pane.getByLabel('Message').fill('drop this');
+  await pane.getByLabel('Message').press('Enter');
+  await queued.getByRole('button', { name: 'Delete' }).click();
+  await expect(queued).toHaveCount(0);
   await stop.click();
   await expect(topicSign(page, topicId)).toHaveAccessibleName('Paused');
   await expect(stop).toHaveCount(0);
 
   await send(page, 'back again');
   await expect(pane.getByText('Echo: back again', { exact: true })).toBeVisible();
+  await expect(pane.getByText('Echo: drop this', { exact: true })).toHaveCount(0);
 });

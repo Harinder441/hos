@@ -327,6 +327,16 @@ export function createHttpServer(
         return { ok: true };
       },
     ],
+    ['POST', /^\/api\/chats\/([^/]+)\/queue$/, async (body, [chatId]) => (hos.queueMessage(decodeURIComponent(chatId!), text(body, 'text')), { ok: true })],
+    ['DELETE', /^\/api\/chats\/([^/]+)\/queue$/, async (_, [chatId]) => (hos.unqueueMessage(decodeURIComponent(chatId!)), { ok: true })],
+    [
+      'POST',
+      /^\/api\/chats\/([^/]+)\/queue\/steer$/,
+      async (body, [chatId]) => {
+        await hos.steerQueued(decodeURIComponent(chatId!), optionalText(body, 'text'));
+        return { ok: true };
+      },
+    ],
     [
       'GET',
       /^\/api\/chats\/([^/]+)\/diff\/(start|turn)$/,

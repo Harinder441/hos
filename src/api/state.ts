@@ -86,6 +86,7 @@ export interface State {
   servers: DevServer[];
   actionRuns: Record<string, ActionRun>;
   holds: Record<string, { priority: number; reason: string }>;
+  pending: Record<string, string>;
   refreshing: Record<string, true>;
   locks: Record<string, Lock>;
   tasks: Record<string, Task>;
@@ -116,6 +117,7 @@ export const initialState: State = {
   servers: [],
   actionRuns: {},
   holds: {},
+  pending: {},
   refreshing: {},
   locks: {},
   tasks: {},
@@ -317,6 +319,10 @@ export function applyEvent(state: State, event: HosEvent): State {
       return next;
     case 'chat.queued':
       return { ...next, holds: { ...state.holds, [event.chatId]: { priority: event.priority, reason: event.reason } } };
+    case 'chat.pending': {
+      const lineageId = state.chats[event.chatId]?.lineageId ?? event.chatId;
+      return { ...next, pending: event.text ? { ...state.pending, [lineageId]: event.text } : without(state.pending, lineageId) };
+    }
     case 'chat.suspended': {
       const chat = state.chats[event.chatId];
       return chat ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, suspended: event.suspended } } } : next;

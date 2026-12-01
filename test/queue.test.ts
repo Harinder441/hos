@@ -134,3 +134,54 @@ test('idle leads with no busy children keep no Claude slot, so a new worker stil
   expect(output).not.toContain('queued');
   expect(output).toContain('Claude slots free: 0 of 6.');
 });
+
+const userTexts = (events: HosEvent[], chatId: string) =>
+  events.flatMap((e) => (e.type === 'message.user' && e.chatId === chatId ? [e.text] : []));
+const replies = (events: HosEvent[], chatId: string) => events.filter((e) => e.type === 'message.completed' && e.chatId === chatId).length;
+
+async function workingChat() {
+  const clock = new FakeClock();
+  const hos = await startTestDaemon({ agentRuntime: new ScriptedAgentRuntime(clock, slowScript) });
+  const project = await hos.client.createProject(await tempGitRepo());
+  const chat = await hos.client.createChat((await newTopic(hos.client, project.id, 'away')).id);
+  const stream = collect(hos.client);
+  await hos.client.sendMessage(chat.id, 'slow');
+  await stream.until((es) => lastState(es, chat.id) === 'running');
+  return { clock, hos, chat, stream };
+}
+
+test('messages queued while a chat works go out as its next turn when the turn ends, with no page open', async () => {
+  const { clock, hos, chat, stream } = await workingChat();
+  await hos.client.queueMessage(chat.id, 'first');
+  await hos.client.queueMessage(chat.id, 'second');
+  expect((await hos.client.snapshot()).state.pending[chat.lineageId]).toBe('first\nsecond');
+  expect(userTexts(stream.events, chat.id)).toEqual(['slow']);
+
+  await clock.advance(60 * 60_000);
+  await stream.until((es) => replies(es, chat.id) === 2);
+  expect(userTexts(stream.events, chat.id)).toEqual(['slow', 'first\nsecond']);
+  expect((await hos.client.snapshot()).state.pending[chat.lineageId]).toBeUndefined();
+});
+
+test('a deleted queued message is never sent', async () => {
+  const { clock, hos, chat, stream } = await workingChat();
+  await hos.client.queueMessage(chat.id, 'never mind');
+  await hos.client.unqueueMessage(chat.id);
+  expect((await hos.client.snapshot()).state.pending[chat.lineageId]).toBeUndefined();
+
+  await clock.advance(60 * 60_000);
+  await stream.until((es) => replies(es, chat.id) === 1 && lastState(es, chat.id) === 'idle');
+  await hos.client.sendMessage(chat.id, 'next');
+  await stream.until((es) => replies(es, chat.id) === 2);
+  expect(userTexts(stream.events, chat.id)).toEqual(['slow', 'next']);
+});
+
+test('steering sends the queued message with the typed text at once, mid-turn', async () => {
+  const { hos, chat, stream } = await workingChat();
+  await hos.client.queueMessage(chat.id, 'queued');
+  await hos.client.steerQueued(chat.id, 'typed');
+  await stream.until((es) => userTexts(es, chat.id).length === 2);
+  expect(userTexts(stream.events, chat.id)).toEqual(['slow', 'queued\ntyped']);
+  expect(replies(stream.events, chat.id)).toBe(0);
+  expect((await hos.client.snapshot()).state.pending[chat.lineageId]).toBeUndefined();
+});

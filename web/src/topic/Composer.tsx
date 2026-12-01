@@ -24,10 +24,9 @@ export const Composer = forwardRef<
   ComposerHandle,
   { chat: Chat; state: State; working: boolean; plan: InboxItem | undefined; asking: boolean }
 >(function Composer({ chat, state, working, plan, asking }, ref) {
-  const [{ text, files: pending, queued }, setDraft] = useDraft(chat.lineageId);
+  const [{ text, files: pending }, setDraft] = useDraft(chat.lineageId);
   const setText = (next: string) => setDraft((draft) => ({ ...draft, text: next }));
   const setPending = (next: (files: DraftFile[]) => DraftFile[]) => setDraft((draft) => ({ ...draft, files: next(draft.files) }));
-  const setQueued = (next: string | undefined) => setDraft((draft) => ({ ...draft, queued: next }));
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -101,9 +100,11 @@ export const Composer = forwardRef<
       return;
     }
     if (working && !now && !ready.length) {
-      setQueued([queued, typed].filter(Boolean).join('\n'));
       setText('');
-      return;
+      return client.queueMessage(chat.id, typed).catch((e: unknown) => {
+        setText(typed);
+        setError(errorText(e));
+      });
     }
     setBusy(true);
     setError(undefined);
@@ -117,28 +118,11 @@ export const Composer = forwardRef<
     }
   };
 
+  const queued = state.pending[chat.lineageId];
   const steer = async () => {
-    const message = [queued, text.trim()].filter(Boolean).join('\n');
-    if (!message) return;
-    setQueued(undefined);
     setText('');
-    try {
-      await deliver(message, []);
-    } catch (e) {
-      setQueued(message);
-      setError(errorText(e));
-    }
+    await client.steerQueued(chat.id, text.trim()).catch((e: unknown) => setError(errorText(e)));
   };
-
-  useEffect(() => {
-    if (working || !queued || disabled) return;
-    const message = queued;
-    setQueued(undefined);
-    deliver(message, []).catch((e: unknown) => {
-      setQueued(message);
-      setError(errorText(e));
-    });
-  }, [working, queued, disabled]);
 
   useGrow(box, text);
   const pick = (choice: { model?: string; effort?: Effort }) => client.setChatPick(chat.id, choice).catch((e: unknown) => setError(errorText(e)));
@@ -172,6 +156,9 @@ export const Composer = forwardRef<
             </span>
             <button type="button" className="btn" title="Send now, while the chat is mid-turn" onClick={() => void steer()}>
               Steer now <kbd className="kbd-desk">⌘↵</kbd>
+            </button>
+            <button type="button" className="btn" title="Remove the queued message" onClick={() => client.unqueueMessage(chat.id).catch((e: unknown) => setError(errorText(e)))}>
+              Delete
             </button>
           </div>
         )}
