@@ -1,6 +1,6 @@
-export const SNAG_KINDS = ['question', 'fix', 'context'] as const;
+export const SNAG_KINDS = ['question', 'fix', 'context', 'idea'] as const;
 export type SnagKind = (typeof SNAG_KINDS)[number];
-export const SNAG_KIND_LABELS: Record<SnagKind, string> = { fix: 'Fix', question: 'Question', context: 'Context' };
+export const SNAG_KIND_LABELS: Record<SnagKind, string> = { fix: 'Fix', question: 'Question', context: 'Context', idea: 'Idea' };
 // A resolved snag records how it was closed: fixed (resolved, needs a commit ref in the note), wontfix, or
 // not-reproduced. snag_resolve refuses a bare "resolved" with no commit ref so every fix is traceable (H9).
 export const RESOLVED_STATES = ['resolved', 'wontfix', 'not-reproduced'] as const;

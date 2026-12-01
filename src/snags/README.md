@@ -9,7 +9,7 @@ The user's log of hos bugs, slowness and questions (`S1`, `S2`, …). They add t
 - `context` (plain text, ≤600 chars) is a hint of where the snag was added: the calling chat for `snag_add`, or the topic and chat open in the web form. `Hos.snagContext` builds it from the topic title, the chat's card and its last two user messages; `snag_read` prints it after "Added by…" and flags it as possibly stale.
 - Comments: `snag_comment` posts to the snag's thread (author `claude`); the user replies with Comment on a snag card (`POST /api/snags/:ref/comment`). `snag_read` prints the thread under `Comments:`, and the `snags` list marks who wrote last from `last_comment_author`.
 - A source may name the `created_by` values it writes itself in `authors` (for snags added outside hos); the card then shows "from <label>".
-- Kinds: `fix`, `question` and `context` (a skill, profile or shared memory needs a line; the auto sweep applies these). The summary's `openContext` counts open context snags, and the sidebar count leaves them out; the Snags page lists them with a Context tag and filter.
+- Kinds: `fix`, `question`, `context` (a skill, profile or shared memory needs a line; the auto sweep applies these) and `idea` (never built; the auto sweep prototypes it and judges if it is doable). The summary's `openContext` counts open context snags, and the sidebar count leaves them out; the Snags page lists them with a Context tag and filter. The composer offers Fix, Question and Idea; only chats file context, through `snag_add`.
 - Edit on a snag card changes its text (`POST /api/snags/:ref/edit` → change `update`).
 
 ## Removing it
