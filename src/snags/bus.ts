@@ -34,7 +34,7 @@ export function registerSnagTools(server: McpServer, snags: Snags, chatId: strin
   server.registerTool(
     'snag_add',
     {
-      description: `Log a snag for ${owner()}: a bug, slowness or question about hos you noticed. kind is question or fix (bugs and slowness are fixes), or context when a skill, profile or shared memory needs a line because you got stuck on something routine.`,
+      description: `Log a snag for ${owner()}: a bug, slowness or question about hos you noticed. kind is question or fix (bugs and slowness are fixes), context when a skill, profile or shared memory needs a line because you got stuck on something routine, or idea for something to explore that is never built (the sweep prototypes it and judges if it is doable).`,
       inputSchema: { kind: z.enum(SNAG_KINDS), text: z.string().min(1).max(4000) },
     },
     ({ kind, text }) => reply('snag_add', { kind }, async () => ({ outcome: 'ok', text: `Added ${(await snags.add({ kind, text, chatId }, chatId)).ref}.` })),

@@ -71,16 +71,38 @@ test('a snag pasted in the sidebar shows on the Snags page with its screenshot, 
   await expect(card).toHaveCount(0);
 });
 
-test('a Context snag shows on the Snags page with its tag and filter, and the sidebar count leaves open context snags out', async ({ page }, info) => {
-  const text = `Profile needs a line ${Date.now()}-${info.repeatEachIndex}`;
+test('the composer offers Fix, Question and Idea, and an Idea snag shows with its tag and filter', async ({ page }, info) => {
+  const text = `Phone listens all day ${Date.now()}-${info.repeatEachIndex}`;
   await signIn(page);
   const block = await snagsBlock(page, false);
   await block.getByRole('button', { name: 'Add a snag' }).click();
   const form = block.getByRole('form', { name: 'Add a snag' });
+  await expect(form.getByRole('group', { name: 'Kind' }).getByRole('button')).toHaveText(['Fix', 'Question', 'Idea']);
   await form.getByLabel('Snag text').fill(text);
-  await form.getByRole('button', { name: 'Context' }).click();
+  await form.getByRole('button', { name: 'Idea' }).click();
   await form.getByLabel('Snag text').press('ControlOrMeta+Enter');
   await expect(form).toHaveCount(0);
+
+  await block.getByRole('link', { name: 'All' }).click();
+  const main = page.getByRole('main');
+  await main.locator('.snags-filters').getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'Ideas' }).click();
+  const card = main.getByRole('list', { name: 'Snags' }).getByRole('listitem').filter({ hasText: text });
+  await expect(card.getByText('Idea', { exact: true })).toBeVisible();
+  await expect(main.locator('.snag-tag:not(.idea)')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Delete' }).click();
+  await card.getByRole('group').getByRole('button', { name: 'Delete' }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test('a Context snag a chat filed shows on the Snags page with its tag and filter, and the sidebar count leaves open context snags out', async ({ page }, info) => {
+  const text = `Profile needs a line ${Date.now()}-${info.repeatEachIndex}`;
+  await signIn(page);
+  const block = await snagsBlock(page, false);
+  await page.evaluate(async (body) => {
+    const token = localStorage.getItem('hos.session');
+    const res = await fetch('/api/snags', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(`snag add ${res.status}`);
+  }, { kind: 'context', text });
 
   await block.getByRole('link', { name: 'All' }).click();
   const main = page.getByRole('main');

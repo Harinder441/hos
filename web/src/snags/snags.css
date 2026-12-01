@@ -42,6 +42,7 @@
 .snag-tag.question { box-shadow: inset 2px 0 0 var(--amber); }
 .snag-tag.fix { box-shadow: inset 2px 0 0 var(--green-ink); }
 .snag-tag.context { box-shadow: inset 2px 0 0 var(--muted); }
+.snag-tag.idea { box-shadow: inset 2px 0 0 var(--ac); }
 .snag-done { display: inline-flex; align-items: center; gap: 4px; color: var(--green-ink); font-weight: 600; }
 .snag-done svg { width: 12px; height: 12px; }
 .snag-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--t-s); }

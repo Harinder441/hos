@@ -118,7 +118,7 @@ export function SnagForm({ autoFocus, onDone }: { autoFocus?: boolean; onDone?: 
       )}
       <div className="snag-form-row">
         <div className="snag-kind" role="group" aria-label="Kind">
-          {(['fix', 'question', 'context'] as const).map((k) => (
+          {(['fix', 'question', 'idea'] as const).map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
               {SNAG_KIND_LABELS[k]}
             </button>

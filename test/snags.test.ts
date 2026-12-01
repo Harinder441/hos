@@ -26,7 +26,21 @@ test('a context snag added on the bus round-trips with its kind, and the summary
 
   await callBus(bus, 'snag_resolve', { snag: 'S2', state: 'wontfix', note: 'applied by the sweep' });
   expect(await snags.summary()).toMatchObject({ open: 1, openContext: 0, total: 2 });
-  await expect(snags.add({ kind: 'bug' as never, text: 'x' })).rejects.toThrow('kind must be one of question, fix, context');
+  await expect(snags.add({ kind: 'bug' as never, text: 'x' })).rejects.toThrow('kind must be one of question, fix, context, idea');
+});
+
+test('an idea snag added on the bus round-trips with its kind and counts as an open snag, not context', async () => {
+  const hos = await startTestDaemon({ brainDir: await tempGitRepo('main'), script: (input) => [{ delta: `Got: ${input}` }] });
+  const snags = new SnagsClient(hos.client);
+  const stream = collect(hos.client);
+  const { chatId } = await hos.client.startTopic({ text: 'log an idea snag' });
+  await stream.until(replies(chatId));
+  const bus = hos.agentRuntime.started.filter((spec) => spec.chatId === chatId).at(-1)?.bus;
+
+  expect((await callBus(bus, 'snag_add', { kind: 'idea', text: 'A phone that listens all day and files tasks' })).output).toBe('Added S1.');
+  expect(await snags.get('S1')).toMatchObject({ kind: 'idea', createdBy: chatId, state: 'open' });
+  expect((await callBus(bus, 'snags')).output).toMatch(/^S1 · idea · open · /m);
+  expect(await snags.summary()).toMatchObject({ open: 1, openContext: 0, total: 1 });
 });
 
 test('a snag file that is gone from disk (the snag was just deleted) answers 404, not 500', async () => {

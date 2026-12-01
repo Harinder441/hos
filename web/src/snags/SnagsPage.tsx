@@ -20,6 +20,7 @@ const KINDS: Array<[SnagKind | 'all', string]> = [
   ['all', 'Any kind'],
   ['fix', 'Fixes'],
   ['question', 'Questions'],
+  ['idea', 'Ideas'],
   ['context', 'Context'],
 ];
 
