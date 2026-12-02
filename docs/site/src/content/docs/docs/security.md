@@ -20,9 +20,22 @@ Claude's own flow. hos opens that login in a terminal when you need it, and runs
 whether you are signed in. That is all it does with it.
 
 - hos never reads, copies or stores your Claude credentials.
-- hos never asks for an API key, and clears API-key variables from the chats it starts, so usage always comes from
-  the account you signed in with.
+- hos never uses an API key for Claude chats, and clears API-key variables from the chats it starts, so their usage
+  always comes from the account you signed in with.
 - Usage counts against your own plan's limits. The governor watches them for you.
+
+## Provider keys
+
+The Pi and OpenCode harnesses run on a provider's API (Anthropic for now), so they need a key. You enter it once in
+**Settings → Provider keys**; hos never shows it again, only `set` or `not set`, and Clear removes it.
+
+- hos keeps the key in the macOS Keychain (service `hos.provider-key`). It writes it through `security -i` on stdin,
+  so it never appears in a process list. Other computers can't store one yet.
+- Only a passkey-signed-in session on this computer can save or clear it. A paired computer, a chat, the bus and MCP
+  tools can't set, read or swap it.
+- hos hands the key to the Pi or OpenCode harness in memory when a chat starts. It is never put in policy files, env
+  variables, agent auth files, logs, events or API answers.
+- The Claude harness never uses provider keys.
 
 ## Passkey
 

@@ -15,7 +15,8 @@ Code and never handles your credentials. Usage counts against your plan's limits
 [Security and sign-in](../security/).
 
 **Do I need an API key?**
-No. hos does not use API keys.
+No. Claude chats run under your own Claude login and never use an API key. Only the optional Pi and OpenCode
+harnesses need a provider key, which you enter in Settings → Provider keys (see [Security and sign-in](../security/)).
 
 **Windows?**
 Yes, through WSL2. hos runs inside your WSL Linux distro and you open it in your Windows browser at
