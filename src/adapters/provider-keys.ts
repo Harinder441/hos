@@ -24,6 +24,10 @@ export function isProvider(name: string): name is Provider {
   return (PROVIDERS as string[]).includes(name);
 }
 
+export function readsProviderKeys(command: string): boolean {
+  return command.includes(SERVICE) || (/\bsecurity\b/.test(command) && /\bdump-keychain\b[^;&|\n]*\s-[A-Za-z]*d/.test(command));
+}
+
 export function securityQuote(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }

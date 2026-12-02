@@ -2,11 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
-import { addCommand, providerKeysFor, securityQuote, UnavailableProviderKeys, KeychainProviderKeys } from '../src/adapters/provider-keys.js';
+import { addCommand, providerKeysFor, readsProviderKeys, securityQuote, UnavailableProviderKeys, KeychainProviderKeys } from '../src/adapters/provider-keys.js';
 import { HosClient } from '../src/api/client.js';
 import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
 import { pair } from './computers-net.js';
-import { cleanupAll, startTestDaemon } from './harness.js';
+import { cleanupAll, cleanupLater, collect, startTestDaemon, tempGitRepo } from './harness.js';
+import { newTopic } from './topics.js';
 
 afterEach(cleanupAll);
 
@@ -145,4 +146,41 @@ test('security -i gets one line that quotes the value so spaces, quotes and back
   expect(() => addCommand('hos.provider-key', 'anthropic', 'two\nlines')).toThrow('printable ASCII on one line');
   expect(providerKeysFor('darwin')).toBeInstanceOf(KeychainProviderKeys);
   expect(providerKeysFor('linux')).toBeInstanceOf(UnavailableProviderKeys);
+});
+
+const REFUSED = [
+  'security find-generic-password -s hos.provider-key -a anthropic -w',
+  'cat <<<"$(/usr/bin/security find-generic-password -a anthropic -s hos.provider-key -w)"',
+  'security dump-keychain -d',
+  '/usr/bin/security dump-keychain -a -d login.keychain-db',
+];
+const ALLOWED = ['security find-generic-password -s some-other-service -a me -w', 'security dump-keychain', 'bash scripts/secret.sh GITHUB_TOKEN'];
+
+test('a chat’s Bash call that names the provider key item or dumps keychain secrets is refused by hos on every harness; other keychain reads still run', async () => {
+  const hos = await startTestDaemon({ script: (input) => [{ tool: 'Bash', input: { command: input }, output: `ran ${input}` }, { delta: 'Done.' }] });
+  const approve = hos.client.subscribe((event) => {
+    if (event.type === 'approval.requested') void hos.client.decideApproval(event.approvalId, 'approve').catch(() => {});
+  });
+  cleanupLater(async () => approve.close());
+  const project = await hos.client.createProject(await tempGitRepo());
+  const workspace = await newTopic(hos.client, project.id, 'keys');
+  const chat = await hos.client.createChat(workspace.id, { role: 'worker' });
+  const stream = collect(hos.client);
+  const results = [];
+  for (const command of [...REFUSED, ...ALLOWED]) {
+    await hos.client.sendMessage(chat.id, command);
+    const events = await stream.until((es) => es.filter((e) => e.type === 'tool.completed' && e.chatId === chat.id).length === results.length + 1);
+    results.push(events.filter((e) => e.type === 'tool.completed' && e.chatId === chat.id).at(-1));
+    await stream.until((es) => es.filter((e) => e.type === 'message.completed' && e.chatId === chat.id).length >= results.length);
+  }
+
+  for (const result of results.slice(0, REFUSED.length)) expect(result).toMatchObject({ isError: true, output: 'Denied by hos: hos keeps provider keys out of chats.' });
+  for (const [i, result] of results.slice(REFUSED.length).entries()) expect(result).toMatchObject({ isError: false, output: `ran ${ALLOWED[i]}` });
+}, 30_000);
+
+test('the provider key rule matches the item name anywhere and security dump-keychain only with -d', () => {
+  for (const command of REFUSED) expect(readsProviderKeys(command)).toBe(true);
+  for (const command of ALLOWED) expect(readsProviderKeys(command)).toBe(false);
+  expect(readsProviderKeys('security dump-keychain -ad')).toBe(true);
+  expect(readsProviderKeys('git log --oneline -d && echo dump-keychain')).toBe(false);
 });

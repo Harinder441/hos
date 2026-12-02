@@ -12,6 +12,7 @@ import {
   type PermissionRequest,
 } from './adapters/agent-runtime.js';
 import type { Clock } from './adapters/clock.js';
+import { readsProviderKeys } from './adapters/provider-keys.js';
 import type { Harness, Harnesses } from './harnesses/harness.js';
 import { EDIT_TOOL_FIELDS, SHELL_TOOLS } from './harnesses/tools.js';
 import { actionCommand, followLog, loadActions, runOnHost, tmuxScript, type Execution } from './actions.js';
@@ -4269,6 +4270,7 @@ export class Hos {
     if (!chat) return undefined;
     const tokens = join(this.options.dataDir, 'computers');
     if (JSON.stringify(request.input ?? {}).includes(tokens)) return `Denied by hos: ${tokens} holds the tokens of paired computers, and no chat reads or touches it.`;
+    if (SHELL_TOOLS.includes(request.tool) && readsProviderKeys(String((request.input as Record<string, unknown> | undefined)?.command ?? ''))) return 'Denied by hos: hos keeps provider keys out of chats.';
     this.store.renewLocks(chatId, this.clock.now());
     const roleRefusal = this.roleRefusal(chat, request) ?? this.writeScopeRefusal(chat, request);
     if (roleRefusal) return roleRefusal;
