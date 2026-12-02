@@ -44,7 +44,6 @@ async function piDaemon(script: FakeScript, key: string | null = sentinel()) {
 
 // Pi 1.7 ends every request's messages with a role:'system' entry carrying output_config, so the scripts read the turn before it.
 const turns = (body: Record<string, unknown>) => ((body.messages ?? []) as Array<{ role?: string; content?: unknown }>).filter((m) => m.role !== 'system');
-const piScript = (script: FakeScript): FakeScript => (body, index) => script({ ...body, messages: turns(body) }, index);
 const settled = (chatId: string, n: number) => (es: HosEvent[]) => es.filter((e) => e.type === 'chat.state' && e.chatId === chatId && e.state === 'idle').length >= n + 1;
 const lastUserText = (model: FakeAnthropic, i: number): string => {
   const content = turns(model.requests[i]?.body ?? {}).at(-1)?.content;
@@ -67,7 +66,7 @@ test('the contract scenario runs on the Pi harness: a write denied by hos, the r
       return startTestDaemon({ brainDir, dataDir: dir, extraHarnesses: [piHarness({ keys, dataDir: dir, baseUrl: fake!.baseUrl })] });
     },
     TIMEOUT,
-    { agent: 'pi', model: piScript(contractModelScript()) },
+    { agent: 'pi', model: contractModelScript() },
   );
 
   expect(events.filter((e) => e.type === 'tool.started' && e.chatId === chatId).map((e) => 'name' in e && e.name)).toEqual(['Write', 'Write']);
