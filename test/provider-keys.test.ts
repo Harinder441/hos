@@ -153,10 +153,11 @@ const REFUSED = [
   'cat <<<"$(/usr/bin/security find-generic-password -a anthropic -s hos.provider-key -w)"',
   'security dump-keychain -d',
   '/usr/bin/security dump-keychain -a -d login.keychain-db',
+  'security find-generic-password -a anthropic -w',
 ];
-const ALLOWED = ['security find-generic-password -s some-other-service -a me -w', 'security dump-keychain', 'bash scripts/secret.sh GITHUB_TOKEN'];
+const ALLOWED = ['security find-generic-password -s some-other-service -a me -w', 'security find-generic-password -s my-brain -a "$name" -w 2>/dev/null', 'security dump-keychain', 'bash scripts/secret.sh GITHUB_TOKEN'];
 
-test('a chat’s Bash call that names the provider key item or dumps keychain secrets is refused by hos on every harness; other keychain reads still run', async () => {
+test('a chat’s Bash call that names the provider key item, looks one up with no service or dumps keychain secrets is refused by hos on every harness; other keychain reads still run', async () => {
   const hos = await startTestDaemon({ script: (input) => [{ tool: 'Bash', input: { command: input }, output: `ran ${input}` }, { delta: 'Done.' }] });
   const approve = hos.client.subscribe((event) => {
     if (event.type === 'approval.requested') void hos.client.decideApproval(event.approvalId, 'approve').catch(() => {});
@@ -178,9 +179,11 @@ test('a chat’s Bash call that names the provider key item or dumps keychain se
   for (const [i, result] of results.slice(REFUSED.length).entries()) expect(result).toMatchObject({ isError: false, output: `ran ${ALLOWED[i]}` });
 }, 30_000);
 
-test('the provider key rule matches the item name anywhere and security dump-keychain only with -d', () => {
+test('the provider key rule matches the item name anywhere, a find-generic-password with no service, and security dump-keychain only with -d', () => {
   for (const command of REFUSED) expect(readsProviderKeys(command)).toBe(true);
   for (const command of ALLOWED) expect(readsProviderKeys(command)).toBe(false);
   expect(readsProviderKeys('security dump-keychain -ad')).toBe(true);
   expect(readsProviderKeys('git log --oneline -d && echo dump-keychain')).toBe(false);
+  expect(readsProviderKeys('security find-generic-password -gs svc -a me')).toBe(false);
+  expect(readsProviderKeys('security find-generic-password -ssvc -w; security find-generic-password -a anthropic -w')).toBe(true);
 });

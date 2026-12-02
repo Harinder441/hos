@@ -25,7 +25,11 @@ export function isProvider(name: string): name is Provider {
 }
 
 export function readsProviderKeys(command: string): boolean {
-  return command.includes(SERVICE) || (/\bsecurity\b/.test(command) && /\bdump-keychain\b[^;&|\n]*\s-[A-Za-z]*d/.test(command));
+  if (command.includes(SERVICE)) return true;
+  const parts = command.split(/[;&|\n]/);
+  const dumps = /\bsecurity\b/.test(command) && parts.some((part) => /\bdump-keychain\b.*\s-[A-Za-z]*d/.test(part));
+  const anyService = parts.some((part) => /\bfind-generic-password\b/.test(part) && !/\s-[A-Za-z]*s(\s|$)|\s-s\S/.test(part));
+  return dumps || anyService;
 }
 
 export function securityQuote(value: string): string {
