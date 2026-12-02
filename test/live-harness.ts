@@ -128,12 +128,15 @@ export async function runLiveHarness(agent: string, makeHarness: (dataDir: strin
     expect(refused).toMatchObject({ isError: true });
     expect(acknowledged).toBe(true);
 
+    const lastSeq = Math.max(0, ...stream.events.map((x) => x.seq));
     await hos.stop();
     hos = await start();
-    stream = collect(hos.client);
+    stream = collect(hos.client, lastSeq);
     approveAll(hos.client);
     const e = await turn('Which file did you edit earlier in this conversation? Reply with the file name only.');
-    record('e resume', e, /settings\.txt/.test(textOf(e.events, chat.id)));
+    const resumedCall = tokens.some((t) => t.at >= e.t0 && t.at <= e.t1 + 1000);
+    record('e resume', e, resumedCall && /settings\.txt/.test(textOf(e.events, chat.id)));
+    expect(resumedCall).toBe(true);
     expect(textOf(e.events, chat.id)).toMatch(/settings\.txt/);
 
     if (opts.systemEntry) {
