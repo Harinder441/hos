@@ -19,6 +19,7 @@ import { loadCloudflareConfig, loadRepoRoots, loadTransportName } from './policy
 import { ScriptedAgentRuntime } from './fakes/scripted-agent-runtime.js';
 import { FakeProviderKeys } from './fakes/fake-provider-keys.js';
 import { openCodeHarness } from './harnesses/opencode/index.js';
+import { piHarness } from './harnesses/pi/index.js';
 import { keeperCommand, launchAgentPlist } from './launchd.js';
 import { kitReport, runKit } from './plugins/kit.js';
 import { parsePeers, type PeerConfig } from './computers.js';
@@ -175,7 +176,10 @@ async function boot(brain: string | null, setup?: SetupOptions): Promise<Daemon>
           : new ScriptedAgentRuntime(systemClock),
       ...(brain ? { secretReader: new BrainSecretReader(brain) } : {}),
       providerKeys,
-      extraHarnesses: [openCodeHarness({ keys: providerKeys, dataDir: values['data-dir'], scripted: values.agent !== 'claude' })],
+      extraHarnesses: [
+        openCodeHarness({ keys: providerKeys, dataDir: values['data-dir'], scripted: values.agent !== 'claude' }),
+        piHarness({ keys: providerKeys, dataDir: values['data-dir'], scripted: values.agent !== 'claude' }),
+      ],
       transport,
       clock: systemClock,
       notifier: new WebPushNotifier(join(values['data-dir'], 'vapid.json'), pushSubject),
