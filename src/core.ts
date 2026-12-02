@@ -328,6 +328,7 @@ export class Hos {
   private readonly historyPending = new Set<string>();
   private readonly waiters = new Map<string, Set<() => void>>();
   private readonly inTerminal = new Set<string>();
+  private readonly noticeFlushes = new Map<string, Promise<void>>();
   private readonly retired = new Set<string>();
   private readonly inTurn = new Set<string>();
   private readonly afterTurn = new Map<string, () => Promise<void>>();
@@ -2972,18 +2973,34 @@ export class Hos {
     await this.expireChats();
     this.expireLocks();
     this.tasks.flagOverdue();
-    for (const chatId of this.store.chatsWithWakingNotices()) {
-      const chat = this.store.getChat(chatId)!;
-      if (!NOTICE_STATES.has(chat.state) || this.inTerminal.has(chatId) || this.killSwitchFor(chat.topicId)) continue;
-      const batch = this.store.pendingNotices(chatId).slice(0, NOTICES_PER_TURN);
-      const text = [noticeHeader(owner()), ...batch.map((notice) => `- ${notice.text}`)].join('\n');
-      await this.submit(chat, { text, from: 'hos' }, chat.priority, () =>
-        this.store.markNoticesDelivered(
-          batch.map((notice) => notice.id),
-          this.clock.now(),
-        ),
-      ).catch(() => undefined);
-    }
+    for (const chatId of this.store.chatsWithWakingNotices()) await this.flushChatNotices(chatId);
+  }
+
+  private notify(chatId: string, text: string, aboutChatId: string): void {
+    this.store.insertNotice(chatId, text, this.clock.now(), true, aboutChatId);
+    void this.flushChatNotices(chatId);
+  }
+
+  private flushChatNotices(chatId: string): Promise<void> {
+    const run = (this.noticeFlushes.get(chatId) ?? Promise.resolve())
+      .then(() => this.sendNotices(chatId))
+      .catch((error) => console.error('notice flush failed', error));
+    this.noticeFlushes.set(chatId, run);
+    void run.then(() => this.noticeFlushes.get(chatId) === run && this.noticeFlushes.delete(chatId));
+    return run;
+  }
+
+  private async sendNotices(chatId: string): Promise<void> {
+    const chat = this.store.getChat(chatId);
+    if (!chat || !NOTICE_STATES.has(chat.state) || this.inTerminal.has(chatId) || this.killSwitchFor(chat.topicId) || !this.store.hasWakingNotices(chatId)) return;
+    const batch = this.store.pendingNotices(chatId).slice(0, NOTICES_PER_TURN);
+    const text = [noticeHeader(owner()), ...batch.map((notice) => `- ${notice.text}`)].join('\n');
+    await this.submit(chat, { text, from: 'hos' }, chat.priority, () =>
+      this.store.markNoticesDelivered(
+        batch.map((notice) => notice.id),
+        this.clock.now(),
+      ),
+    ).catch(() => undefined);
   }
 
   private expireLocks(): void {
@@ -3516,7 +3533,7 @@ export class Hos {
           if (result && chat.state !== 'done' && chat.parentId && !this.chatComputer(chat.parentId)) {
             const artifact = result.artifact ? ` (artifact ${result.artifact})` : '';
             const line = `chat ${chatId.slice(0, 8)} (${chat.role}) is done: ${firstLine(result.summary, NOTICE_CHARS)}${artifact}; wait on it for the full result`;
-            this.store.insertNotice(chat.parentId, line, this.clock.now(), true, chatId);
+            this.notify(chat.parentId, line, chatId);
           }
           return this.setState(chatId, result ? 'done' : parked ? 'waiting_input' : this.handingOff(chatId) ? 'handing_off' : 'idle');
         } finally {
@@ -5311,7 +5328,7 @@ export class Hos {
         const parent = chat.parentId ? this.store.getChat(chat.parentId) : undefined;
         if (!parent || parent.computer) return;
         const artifact = body.result.artifact ? ` (artifact ${body.result.artifact})` : '';
-        return this.store.insertNotice(parent.id, `chat ${chatId.slice(0, 8)} (${chat.role}) is done: ${firstLine(body.result.summary, NOTICE_CHARS)}${artifact}; wait on it for the full result`, this.clock.now(), true, chatId);
+        return this.notify(parent.id, `chat ${chatId.slice(0, 8)} (${chat.role}) is done: ${firstLine(body.result.summary, NOTICE_CHARS)}${artifact}; wait on it for the full result`, chatId);
       }
       case 'message.completed':
         this.lastReplies.set(chatId, body.text);

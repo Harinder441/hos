@@ -1802,6 +1802,10 @@ export class Store {
     return rows.map((row) => row.chat_id);
   }
 
+  hasWakingNotices(chatId: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM notices WHERE chat_id = ? AND delivered_at IS NULL AND wake = 1 LIMIT 1').get(chatId);
+  }
+
   markNoticesDelivered(ids: number[], at: number): void {
     const mark = this.db.prepare('UPDATE notices SET delivered_at = ? WHERE id = ?');
     for (const id of ids) mark.run(at, id);
