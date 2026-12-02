@@ -14,14 +14,14 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { TranscriptEntry } from '../../api/types.js';
 import type { AgentChatSpec, AgentRuntime, AgentSession, AgentSink } from '../../adapters/agent-runtime.js';
-import type { ProviderKeys } from '../../adapters/provider-keys.js';
+import { ANTHROPIC_KEY_MISSING, type ProviderKeys } from '../../adapters/provider-keys.js';
 import { HosError } from '../../core.js';
 import { memoryFiles } from '../acp/runtime.js';
 import { gateTool } from '../gate.js';
 import { canonicalTool } from './tools.js';
 
 export const PI_DEFAULT_MODEL = 'claude-sonnet-5-5';
-export const PI_KEY_MISSING = 'set the Anthropic key in Settings → Provider keys';
+export const PI_KEY_MISSING = ANTHROPIC_KEY_MISSING;
 export const PI_NO_TAKEOVER = 'Take over is off for Pi in v1';
 const HOS_SERVER = 'hos';
 const CONTEXT_OPEN = '<hos-context>';

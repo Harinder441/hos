@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path';
 import { OpenCode } from '@opencode/client';
 import type { TranscriptEntry } from '../../api/types.js';
 import type { AgentChatSpec, AgentRuntime, AgentSession, AgentSink } from '../../adapters/agent-runtime.js';
-import type { ProviderKeys } from '../../adapters/provider-keys.js';
+import { ANTHROPIC_KEY_MISSING, type ProviderKeys } from '../../adapters/provider-keys.js';
+import { HosError } from '../../core.js';
 import { memoryFiles } from '../acp/runtime.js';
 import { gateTool } from '../gate.js';
 import type { KeyProxy } from '../key-proxy.js';
@@ -71,6 +72,7 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
   async start(spec: AgentChatSpec, sink: AgentSink): Promise<AgentSession> {
     const model = spec.model ?? OPENCODE_DEFAULT_MODEL;
     if (!OPENCODE_MODELS.some((m) => m.id === model)) throw new Error(`OpenCode has no model ${model}; pick one of ${OPENCODE_MODELS.map((m) => m.id).join(', ')}`);
+    if (!(await this.keys.status()).anthropic) throw new HosError(409, ANTHROPIC_KEY_MISSING);
     const lease = await this.proxy.register(spec.chatId);
     const chatDir = join(this.root, safe(spec.chatId));
     let server: Server | undefined;

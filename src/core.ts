@@ -2794,6 +2794,7 @@ export class Hos {
         this.deliver(chat.id, session, message, write);
       } catch (error) {
         this.dispatched.delete(chat.id);
+        if (this.store.getChat(chat.id)?.state === 'starting') this.setState(chat.id, 'failed');
         throw error;
       }
       return 'sent';
@@ -4076,7 +4077,13 @@ export class Hos {
     const project = projectId ? this.store.getProject(projectId) : undefined;
     this.record({ type: 'chat.created', chat }, () => this.store.insertChat(chat, meta));
     await this.snapshot(chat.id, 'start', this.chatCwd(chat));
-    const session = await this.startSession(chat.id);
+    let session: AgentSession;
+    try {
+      session = await this.startSession(chat.id);
+    } catch (error) {
+      this.failStart(chat.id, error);
+      throw error;
+    }
     this.store.setChatNativeSession(chat.id, session.nativeId);
     this.setState(chat.id, 'idle');
     if (project) await this.exclusive(() => this.refreshProject(project));
@@ -4255,13 +4262,14 @@ export class Hos {
   }
 
   private async resumeSession(chat: Chat): Promise<AgentSession> {
+    const resume = this.store.getChatNativeSession(chat.id);
     try {
-      return await this.startSession(chat.id, this.store.getChatNativeSession(chat.id));
+      return await this.startSession(chat.id, resume);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.record({ type: 'chat.error', chatId: chat.id, message: `could not resume: ${message}` });
+      this.record({ type: 'chat.error', chatId: chat.id, message: resume ? `could not resume: ${message}` : message });
       if (error instanceof HosError) throw error;
-      throw new HosError(502, `could not resume chat ${chat.id}: ${message}`);
+      throw new HosError(502, `could not ${resume ? 'resume' : 'start'} chat ${chat.id}: ${message}`);
     }
   }
 
@@ -4474,6 +4482,11 @@ export class Hos {
 
   private saveInbox(item: InboxItem): void {
     this.record({ type: 'inbox.updated', item }, () => this.store.saveInboxItem(item));
+  }
+
+  private failStart(chatId: string, error: unknown): void {
+    this.record({ type: 'chat.error', chatId, message: error instanceof Error ? error.message : String(error) });
+    this.setState(chatId, 'failed');
   }
 
   private setState(chatId: string, state: ChatState, write?: () => void): void {

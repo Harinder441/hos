@@ -112,6 +112,7 @@ export class KeychainProviderKeys implements ProviderKeys {
 }
 
 export const KEYS_UNAVAILABLE = 'provider keys are stored on the Mac only for now';
+export const ANTHROPIC_KEY_MISSING = 'set the Anthropic key in Settings → Provider keys';
 
 export class UnavailableProviderKeys implements ProviderKeys {
   async status(): Promise<Record<Provider, boolean>> {
