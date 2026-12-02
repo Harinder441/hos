@@ -1,9 +1,9 @@
 import { runCommand, signIn } from './access.js';
 import { expect, test } from './test.js';
 
-const SECTIONS = ['Doctor', 'Projects', 'Models & agents', 'Profiles', 'Approvals', 'Workspaces', 'Schedules', 'Phone & remote access', 'Computers', 'Storage & integrations', 'Advanced'];
+const SECTIONS = ['Doctor', 'Projects', 'Models & agents', 'Provider keys', 'Profiles', 'Approvals', 'Workspaces', 'Schedules', 'Phone & remote access', 'Computers', 'Storage & integrations', 'Advanced'];
 
-test('Settings opens from the sidebar gear or the palette and lists the 11 sections; Doctor opens first with the setup checks @phone', async ({ page }, info) => {
+test('Settings opens from the sidebar gear or the palette and lists the 12 sections; Doctor opens first with the setup checks @phone', async ({ page }, info) => {
   await signIn(page);
   if (info.project.name === 'phone') await runCommand(page, 'Settings');
   else await page.getByRole('complementary', { name: 'hos navigation' }).getByRole('link', { name: 'Settings', exact: true }).click();
@@ -18,6 +18,31 @@ test('Settings opens from the sidebar gear or the palette and lists the 11 secti
   await expect(doctor.getByRole('listitem', { name: 'Brain folder' })).toContainText('my-brain');
   const width = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(width).toBeLessThanOrEqual(0);
+});
+
+test('Provider keys takes an Anthropic key in a password field, shows only set or not set, refuses a wrong shape and clears it', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/#/settings/keys');
+  const panel = page.getByRole('tabpanel', { name: 'Provider keys' });
+  const row = panel.getByRole('listitem', { name: 'Anthropic API key' });
+  const input = panel.getByRole('textbox', { name: 'Anthropic API key' });
+  const value = 'sk-ant-' + 'e2e-' + Math.random().toString(36).slice(2).padEnd(24, 'x');
+  await expect(row).toContainText('not set');
+  await expect(input).toHaveAttribute('type', 'password');
+  await expect(page.getByRole('textbox', { name: 'Ask to change a setting' })).toHaveCount(0);
+
+  await input.fill('not-a-key');
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.getByRole('alert')).toHaveText("that doesn't look like an Anthropic API key");
+
+  await input.fill(value);
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(row.locator('.settings-value')).toHaveText('set');
+  await expect(input).toHaveValue('');
+  expect(await page.content()).not.toContain(value);
+
+  await panel.getByRole('button', { name: 'Clear' }).click();
+  await expect(row.locator('.settings-value')).toHaveText('not set');
 });
 
 test('every section shows its purpose and its rows: models and limits under Models & agents, the Balanced preset in plain words, environment files under Workspaces, notifications under Phone & remote access, data sources and the owner', async ({ page }, info) => {

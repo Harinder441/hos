@@ -16,9 +16,9 @@ import '../styles/settings.css';
 import { Computers } from './Computers.js';
 import { Projects } from './Projects.js';
 
-const IDS = ['doctor', 'projects', 'agents', 'profiles', 'approvals', 'workspaces', 'schedules', 'remote', 'computers', 'storage', 'advanced'];
-const TITLES = ['Doctor', 'Projects', 'Models & agents', 'Profiles', 'Approvals', 'Workspaces', 'Schedules', 'Phone & remote access', 'Computers', 'Storage & integrations', 'Advanced'];
-const UI_ONLY = ['schedules', 'computers'];
+const IDS = ['doctor', 'projects', 'agents', 'keys', 'profiles', 'approvals', 'workspaces', 'schedules', 'remote', 'computers', 'storage', 'advanced'];
+const TITLES = ['Doctor', 'Projects', 'Models & agents', 'Provider keys', 'Profiles', 'Approvals', 'Workspaces', 'Schedules', 'Phone & remote access', 'Computers', 'Storage & integrations', 'Advanced'];
+const UI_ONLY = ['schedules', 'computers', 'keys'];
 const MOVED: Record<string, string> = {
   models: 'agents',
   limits: 'agents',
@@ -50,8 +50,8 @@ export function SettingsPage({ state, tab }: { state: State; tab?: string }) {
   const [busy, setBusy] = useState(false);
   const [askError, setAskError] = useState<string>();
   const owner = useOwner();
+  const load = () => void client.settings().then(setPage, (e: unknown) => setError(errorText(e)));
   useEffect(() => {
-    const load = () => void client.settings().then(setPage, (e: unknown) => setError(errorText(e)));
     load();
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
@@ -127,7 +127,7 @@ export function SettingsPage({ state, tab }: { state: State; tab?: string }) {
             </div>
             {active.what && <p className="settings-what">{active.what}</p>}
             {active.note && <p className="settings-note">{active.note}</p>}
-            <Widget id={active.id} state={state} />
+            <Widget id={active.id} state={state} section={active} onChanged={load} />
             {!page && !UI_ONLY.includes(active.id) ? <p className="muted">Loading…</p> : <Rows section={active} />}
           </section>
         </div>
@@ -136,7 +136,7 @@ export function SettingsPage({ state, tab }: { state: State; tab?: string }) {
   );
 }
 
-function Widget({ id, state }: { id: string; state: State }) {
+function Widget({ id, state, section, onChanged }: { id: string; state: State; section: SettingsSection; onChanged: () => void }) {
   switch (id) {
     case 'doctor':
       return <DoctorChecks />;
@@ -174,6 +174,8 @@ function Widget({ id, state }: { id: string; state: State }) {
       );
     case 'computers':
       return <Computers />;
+    case 'keys':
+      return <ProviderKeys section={section} onChanged={onChanged} />;
     default:
       return null;
   }
@@ -194,6 +196,52 @@ function Rows({ section }: { section: SettingsSection }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function ProviderKeys({ section, onChanged }: { section: SettingsSection; onChanged: () => void }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const state = section.settings.find((s) => s.key === 'Anthropic API key')?.value;
+  if (state === 'not available on this computer') return null;
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await work();
+      setValue('');
+      onChanged();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    if (value.trim()) void act(() => client.setProviderKey('anthropic', value.trim()));
+  };
+  return (
+    <form className="computer-card computer-add provider-key" aria-label="Save the Anthropic API key" onSubmit={save}>
+      <label>
+        Anthropic API key
+        <input type="password" autoComplete="off" spellCheck={false} value={value} placeholder={state === 'set' ? 'set; paste a new key to replace it' : 'sk-ant-…'} disabled={busy} onChange={(e) => setValue(e.target.value)} />
+      </label>
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="computer-acts">
+        <button type="submit" className="btn go" disabled={busy || !value.trim()}>
+          Save
+        </button>
+        <button type="button" className="btn" disabled={busy || state !== 'set'} onClick={() => void act(() => client.clearProviderKey('anthropic'))}>
+          Clear
+        </button>
+      </div>
+    </form>
   );
 }
 

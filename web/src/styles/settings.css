@@ -58,6 +58,7 @@
 .computer-add input { min-width: 0; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--asphalt); color: var(--ink); font: inherit; font-size: var(--t-s); font-weight: 400; }
 .computer-add input.computer-code-in { font-family: var(--code); letter-spacing: 2px; text-transform: uppercase; }
 .computer-add .error-text { margin: 0; }
+.provider-key { gap: 8px; margin-bottom: 8px; }
 @media (max-width: 700px) {
   .settings-body { padding: 12px 14px 32px; }
   .settings-split { grid-template-columns: minmax(0, 1fr); gap: 12px; }

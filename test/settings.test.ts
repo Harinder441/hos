@@ -53,7 +53,7 @@ actions:
 const section = (page: SettingsPage, id: string) => page.sections.find((s) => s.id === id)!;
 const row = (page: SettingsPage, id: string, key: string) => section(page, id).settings.find((s) => s.key === key);
 
-test('GET /api/settings lists the 11 sections in order, each with its one-line purpose, and every setting with its value, yaml comment and whether it needs a restart', async () => {
+test('GET /api/settings lists the 12 sections in order, each with its one-line purpose, and every setting with its value, yaml comment and whether it needs a restart', async () => {
   const brainDir = await brain(`${POLICY}owner:\n  name: Sam\n  timezone: Europe/Berlin\nrepo_roots: [~/code]  # where my repos live\nevents:\n  retention_days: 30\ncustom_thing: 3  # something hos does not know\n`);
   const repoRoot = await tempDir('hos-code-');
   const hos = await startTestDaemon({ brainDir, discovery: { repoRoots: [repoRoot] } });
@@ -64,6 +64,7 @@ test('GET /api/settings lists the 11 sections in order, each with its one-line p
     'Doctor',
     'Projects',
     'Models & agents',
+    'Provider keys',
     'Profiles',
     'Approvals',
     'Workspaces',

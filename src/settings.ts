@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { isMap, isPair, isScalar, isSeq, parseDocument, type Node, type YAMLMap } from 'yaml';
 import type { ActionClass, OwnerInfo, PolicyOutcome, ProfileInfo, Setting, SettingsPage, SettingsSection, SourcesInfo } from './api/types.js';
 import { validateCommand } from './cli/common.js';
+import type { Provider } from './adapters/provider-keys.js';
 import type { PluginReport } from './plugins/loader.js';
 import { FALLBACK_POLICY, loadPolicy, loadRetentionDays, type Policy } from './policy.js';
 
@@ -62,6 +63,7 @@ export interface SettingsInputs {
   passkeys?: string[];
   owner?: OwnerInfo;
   hostPolicy?: string | null;
+  providerKeys?: Record<Provider, boolean> | 'unavailable' | 'unreadable';
 }
 
 export function settingsPage(inputs: SettingsInputs): SettingsPage {
@@ -110,6 +112,13 @@ export function settingsPage(inputs: SettingsInputs): SettingsPage {
         ...models(policy),
         ...block(policy, LIMITS),
       ],
+    },
+    {
+      id: 'keys',
+      title: 'Provider keys',
+      what: 'API keys the Pi and OpenCode harnesses use. hos keeps them in this computer’s Keychain and never shows them again; the Claude harness never uses them.',
+      file: null,
+      settings: providerKeySettings(inputs.providerKeys),
     },
     {
       id: 'profiles',
@@ -175,6 +184,19 @@ export function settingsPage(inputs: SettingsInputs): SettingsPage {
     },
   ];
   return { brain: brainDir ?? null, validate: validateCommand(brainDir), sections };
+}
+
+const PROVIDER_LABELS: Record<Provider, string> = { anthropic: 'Anthropic API key' };
+
+function providerKeySettings(keys: SettingsInputs['providerKeys']): Setting[] {
+  if (!keys) return [];
+  return (Object.keys(PROVIDER_LABELS) as Provider[]).map((p) =>
+    setting(
+      PROVIDER_LABELS[p],
+      keys === 'unavailable' ? 'not available on this computer' : keys === 'unreadable' ? 'could not read the Keychain' : keys[p] ? 'set' : 'not set',
+      keys === 'unavailable' ? 'provider keys are stored on the Mac only for now' : 'for Claude models on the Pi and OpenCode harnesses',
+    ),
+  );
 }
 
 function readMap(file: string | undefined): YAMLMap | null {
