@@ -18,6 +18,8 @@ import type { Notifier } from '../src/adapters/notifier.js';
 import { CapturedNotifier } from '../src/fakes/captured-notifier.js';
 import { deadlineMs } from './helpers.js';
 import { FakeSecretReader } from '../src/fakes/fake-secrets.js';
+import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
+import type { ProviderKeys } from '../src/adapters/provider-keys.js';
 import { FakeAuthenticator } from '../src/fakes/fake-authenticator.js';
 import { FakeClock } from '../src/fakes/fake-clock.js';
 import { FakeMachine } from '../src/fakes/fake-machine.js';
@@ -77,6 +79,7 @@ export interface TestDaemonOptions {
   script?: AgentScript;
   agentRuntime?: AgentRuntime;
   extraHarnesses?: Harness[];
+  providerKeys?: ProviderKeys;
   dataDir?: string;
   port?: number;
   brainDir?: string;
@@ -157,6 +160,7 @@ export async function startTestDaemon(options: TestDaemonOptions = {}) {
   const notifier = new CapturedNotifier();
   const machine = options.machine ?? new FakeMachine();
   const secretReader = new FakeSecretReader(options.brainSecrets ?? {});
+  const providerKeys = options.providerKeys ?? new FakeProviderKeys();
   const daemon: Daemon = await startDaemon(
     {
       dataDir,
@@ -187,6 +191,7 @@ export async function startTestDaemon(options: TestDaemonOptions = {}) {
     {
       agentRuntime,
       secretReader,
+      providerKeys,
       transport: cloudflare
         ? new CloudflareTransport(accessIdentity.config, accessIdentity, clock)
         : options.transport === 'loopback'
@@ -229,6 +234,7 @@ export async function startTestDaemon(options: TestDaemonOptions = {}) {
     notifier,
     machine,
     secretReader,
+    providerKeys,
     stop,
   };
 }

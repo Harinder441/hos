@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import type { AgentRuntime, ExternalMcpServer } from './adapters/agent-runtime.js';
 import type { SecretReader } from './adapters/script-secrets.js';
+import { providerKeysFor, UnavailableProviderKeys, type ProviderKeys } from './adapters/provider-keys.js';
 import type { Clock } from './adapters/clock.js';
 import type { Notifier } from './adapters/notifier.js';
 import type { Transport } from './adapters/transport.js';
@@ -81,6 +82,7 @@ export interface Adapters {
   clock: Clock;
   notifier: Notifier;
   secretReader?: SecretReader;
+  providerKeys?: ProviderKeys;
   machine?: Machine;
   extraHarnesses?: Harness[];
 }
@@ -168,6 +170,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
   const store = new Store(config.dataDir, adapters.clock.now(), config.brainDir ?? null);
   mark('store open');
   const tmux = new Tmux(config.tmuxSocket);
+  const providerKeys = adapters.providerKeys ?? providerKeysFor();
   const sensors = { machine: adapters.machine ?? steadyMachine };
   const primary: Harness = {
     id: adapters.agentRuntime.agent,
@@ -338,6 +341,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
         passkeys: passkeys.registeredOrigins(),
         owner: ownerInfo(adapters.clock.now()),
         hostPolicy: base && file !== base ? hostPolicyFile(base).replace(`${config.brainDir}/`, '') : null,
+        providerKeys: providerKeys instanceof UnavailableProviderKeys ? 'unavailable' : await providerKeys.status().catch(() => 'unreadable' as const),
       });
     },
     dismissAlert: (id: string) => (hos.listInbox().some((item) => item.id === id && item.kind === 'keeper') ? hos.dismissInboxItem(id) : homeAlerts.dismiss(id)),
@@ -360,6 +364,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
     ...(config.webHost ? { webHost: config.webHost } : {}),
     ...(config.setup ? { setup: config.setup } : {}),
     computers,
+    providerKeys,
   };
   const http = createHttpServer(hos, terminals, adapters.transport, passkeys, push, config.webRoot, services);
   const { server } = http;

@@ -652,6 +652,18 @@ export class HosClient {
     return this.request('GET', '/api/settings');
   }
 
+  providerKeys(): Promise<Record<string, 'set' | 'not set'>> {
+    return this.request('GET', '/api/provider-keys');
+  }
+
+  setProviderKey(provider: string, value: string): Promise<Record<string, 'set' | 'not set'>> {
+    return this.request('PUT', `/api/provider-keys/${encodeURIComponent(provider)}`, { value });
+  }
+
+  clearProviderKey(provider: string): Promise<Record<string, 'set' | 'not set'>> {
+    return this.request('DELETE', `/api/provider-keys/${encodeURIComponent(provider)}`);
+  }
+
   setup(): Promise<import('./types.js').FirstRunState> {
     return this.request('GET', '/api/setup');
   }

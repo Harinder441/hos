@@ -7,6 +7,7 @@ import type { Duplex } from 'node:stream';
 import { extname, join, normalize, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import { fromLoopback, type Identity, type Transport } from './adapters/transport.js';
+import { isProvider, type Provider, type ProviderKeys } from './adapters/provider-keys.js';
 import { SESSION_PROTOCOL } from './api/client.js';
 import type { Effort, HomeSummary, KillScope, PushTarget, ReviewComment, Role, SettingsPage, Surface, TaskPatch, TaskPriority, TopicState, WorkspaceKind } from './api/types.js';
 import type { ComposerConfig, ConfigSave, HarnessChoice, HosEvent, ModelsConfig, OwnerInfo, RemoteChatInput, ScheduleInput, SkillInfo, SourcesInfo, StatusItem } from './api/types.js';
@@ -90,6 +91,12 @@ export class RawBody {
   ) {}
 }
 
+class Created {
+  constructor(readonly body: unknown) {}
+}
+
+const ANTHROPIC_KEY = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
+
 export interface Services {
   codeView: CodeView;
   sources: Sources;
@@ -114,6 +121,7 @@ export interface Services {
   webHost?: string;
   computers?: Computers;
   setup?: SetupOptions;
+  providerKeys?: ProviderKeys;
 }
 
 export type Handler = (body: Record<string, unknown>, params: string[], identity: Identity, access: Access) => Promise<unknown>;
@@ -157,7 +165,58 @@ export function createHttpServer(
         ['POST', /^\/api\/computer\/pair$/, (body) => computers.pair(text(body, 'code'), text(body, 'name'), Number(body.apiVersion))],
       ]
     : [];
+  const keys = () => {
+    if (!services?.providerKeys) throw new HosError(404, 'this hos has no provider key store');
+    return services.providerKeys;
+  };
+  const keyProvider = (name: string, identity: Identity): Provider => {
+    if (identity.computer) throw new HosError(403, 'provider keys are set on this computer only');
+    const provider = decodeURIComponent(name);
+    if (!isProvider(provider)) throw new HosError(404, `no provider ${provider}; hos stores a key for anthropic only`);
+    return provider;
+  };
+  const keyStatus = async () => {
+    const status = await keys().status();
+    return Object.fromEntries(Object.entries(status).map(([p, set]) => [p, set ? 'set' : 'not set']));
+  };
+  const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (error) {
+      throw error instanceof HosError ? error : new HosError(500, 'the provider key store failed');
+    }
+  };
   const routes: Array<[string, RegExp, Handler]> = [
+    [
+      'GET',
+      /^\/api\/provider-keys$/,
+      (_, __, identity) =>
+        guarded(async () => {
+          if (identity.computer) throw new HosError(403, 'provider keys are set on this computer only');
+          return keyStatus();
+        }),
+    ],
+    [
+      'PUT',
+      /^\/api\/provider-keys\/([^/]+)$/,
+      (body, [name], identity) =>
+        guarded(async () => {
+          const provider = keyProvider(name!, identity);
+          const value = typeof body.value === 'string' ? body.value.trim() : '';
+          if (!ANTHROPIC_KEY.test(value)) throw new HosError(400, "that doesn't look like an Anthropic API key");
+          await keys().set(provider, value);
+          return new Created(await keyStatus());
+        }),
+    ],
+    [
+      'DELETE',
+      /^\/api\/provider-keys\/([^/]+)$/,
+      (_, [name], identity) =>
+        guarded(async () => {
+          await keys().clear(keyProvider(name!, identity));
+          return keyStatus();
+        }),
+    ],
     [
       'GET',
       /^\/api\/previews\/(\d+)$/,
@@ -774,6 +833,7 @@ export function createHttpServer(
           if (match && req.method === method) {
             const out = await handler(await readJson(req), match.slice(1), identity, access);
             if (out instanceof RawBody) sendRaw(res, out);
+            else if (out instanceof Created) sendJson(res, 201, out.body);
             else sendJson(res, method === 'POST' ? 201 : 200, out);
             return true;
           }

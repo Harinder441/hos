@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { BrainSecretReader } from './adapters/script-secrets.js';
+import { providerKeysFor } from './adapters/provider-keys.js';
 import { ClaudeAgentRuntime } from './adapters/claude-agent-runtime.js';
 import { systemClock } from './adapters/clock.js';
 import { LinuxMachine, MacMachine, steadyMachine } from './adapters/machine.js';
@@ -16,6 +17,7 @@ import { effectivePolicyFile, hostPolicyFile, policyFile, startDaemon, type Daem
 import { DEFAULT_STARTER, rememberedBrain, type SetupOptions } from './setup.js';
 import { loadCloudflareConfig, loadRepoRoots, loadTransportName } from './policy.js';
 import { ScriptedAgentRuntime } from './fakes/scripted-agent-runtime.js';
+import { FakeProviderKeys } from './fakes/fake-provider-keys.js';
 import { keeperCommand, launchAgentPlist } from './launchd.js';
 import { kitReport, runKit } from './plugins/kit.js';
 import { parsePeers, type PeerConfig } from './computers.js';
@@ -170,6 +172,7 @@ async function boot(brain: string | null, setup?: SetupOptions): Promise<Daemon>
           ? new ClaudeAgentRuntime(values['claude-bin'] ? { executable: values['claude-bin'] } : {})
           : new ScriptedAgentRuntime(systemClock),
       ...(brain ? { secretReader: new BrainSecretReader(brain) } : {}),
+      providerKeys: values.agent === 'claude' ? providerKeysFor() : new FakeProviderKeys(),
       transport,
       clock: systemClock,
       notifier: new WebPushNotifier(join(values['data-dir'], 'vapid.json'), pushSubject),
