@@ -422,10 +422,21 @@ export function lineageHeads(state: State, topicId: string): Chat[] {
   return Object.values(state.chats).filter((c) => c.topicId === topicId && c.generation === 1);
 }
 
+const lineages = new WeakMap<State['chats'], Map<string, Chat[]>>();
+
 export function lineageChats(state: State, chat: Chat): Chat[] {
-  return Object.values(state.chats)
-    .filter((c) => c.lineageId === chat.lineageId)
-    .sort((a, b) => a.generation - b.generation);
+  let index = lineages.get(state.chats);
+  if (!index) {
+    index = new Map();
+    for (const c of Object.values(state.chats)) {
+      const list = index.get(c.lineageId);
+      if (list) list.push(c);
+      else index.set(c.lineageId, [c]);
+    }
+    for (const list of index.values()) list.sort((a, b) => a.generation - b.generation);
+    lineages.set(state.chats, index);
+  }
+  return index.get(chat.lineageId) ?? [];
 }
 
 export function openInbox(state: State): InboxItem[] {

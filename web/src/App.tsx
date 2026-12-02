@@ -15,9 +15,10 @@ import { SettingsPage } from './settings/SettingsPage.js';
 import { FirstRun, useFirstRun } from './setup/FirstRun.js';
 import { onSnagEvent } from './snags/store.js';
 import { Layout } from './shell/Layout.js';
-import { parseRoute, topicHref, type OpsView } from './shell/routes.js';
+import { parseRoute, routeTopicId, topicHref, type OpsView } from './shell/routes.js';
 import { applyEvents, initialState, type State } from './state.js';
 import { TerminalTabs, TerminalsView, useTerminals } from './Terminal.js';
+import { sinceNavigation, untilPainted, watchInput } from './timing.js';
 import { DiagramPage, OpenDiagram } from './topic/DiagramPage.js';
 import { TopicHistoryPage } from './topic/TopicHistoryPage.js';
 import { WorkspacesPanel } from './topic/Panel.js';
@@ -68,6 +69,8 @@ function Hos() {
   const needs = needsYou(state).length;
   const chatTopic = route.page === 'chat' ? topicOfChat(state, route.chatId) : undefined;
   const firstRun = useFirstRun();
+  const shownRoute = useRef(route);
+  const updating = useRef(0);
 
   useEffect(() => {
     let batch: HosEvent[] = [];
@@ -76,7 +79,9 @@ function Hos() {
       flushing = undefined;
       const events = batch;
       batch = [];
-      if (events.length) dispatch(events);
+      if (!events.length) return;
+      updating.current = performance.now();
+      dispatch(events);
     };
     let subscription: Subscription | undefined;
     let closed = false;
@@ -120,6 +125,23 @@ function Hos() {
       subscription?.close();
     };
   }, []);
+
+  useEffect(watchInput, []);
+
+  useEffect(() => {
+    if (!updating.current) return;
+    untilPainted('render after live events', updating.current);
+    updating.current = 0;
+  }, [state]);
+
+  useEffect(() => {
+    const before = shownRoute.current;
+    shownRoute.current = route;
+    const topic = routeTopicId(route);
+    if (!topic) return;
+    if (topic !== routeTopicId(before)) sinceNavigation('topic switch');
+    else if (route.page === 'topic' && before.page === 'topic' && route.chatId !== before.chatId) sinceNavigation('chat switch');
+  }, [hash]);
 
   useEffect(() => {
     if (status === 'reconnecting') dropped.current = true;

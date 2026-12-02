@@ -5,6 +5,7 @@ import { Icon, IconButton } from '../shell/icons.js';
 import { topicHref } from '../shell/routes.js';
 import { updateDraft, useDraft, type DraftFile } from '../drafts.js';
 import type { State } from '../state.js';
+import { slow } from '../timing.js';
 import { badgeText, extraHarness, harnessHas, modelLabel, useHarnesses, useModels } from './catalog.js';
 import { ComputerNote, ComputerPick, lacksHarness, useComputerChoice } from './ComputerPick.js';
 import { lastProfile, profileDefaults, profileStyle, useContextRefresh, useProfileColors, useProfilePick } from './ProfilePick.js';
@@ -109,7 +110,9 @@ export const Composer = forwardRef<
     setBusy(true);
     setError(undefined);
     try {
+      const started = performance.now();
       await deliver(typed, ready);
+      slow('message send', performance.now() - started);
       setDraft((draft) => ({ ...draft, text: '', files: [] }));
     } catch (e) {
       setError(errorText(e));
