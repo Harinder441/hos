@@ -76,7 +76,8 @@ const FRONTMATTER = z.strictObject({
   hide_tools: z
     .array(z.string().trim().min(1))
     .default([])
-    .refine((names) => !names.some((name) => NEVER_HIDDEN.includes(name)), `may not hide ${NEVER_HIDDEN.join(', ')}`),
+    .refine((names) => !names.some((name) => NEVER_HIDDEN.includes(name)), `may not hide ${NEVER_HIDDEN.join(', ')}`)
+    .refine((names) => !names.includes('task_complete') || names.includes('task_claim'), 'hides task_complete but not task_claim, so its chats could claim a task nobody can close: hide both or neither'),
   browser: z.boolean().default(false),
   picker: z.boolean().default(true),
 });

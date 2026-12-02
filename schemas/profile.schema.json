@@ -42,7 +42,9 @@
     "hide_tools": {
       "type": "array",
       "items": { "type": "string", "minLength": 1, "not": { "enum": ["complete", "handoff_ready", "progress_read", "progress_update", "history_append"] } },
-      "description": "tools its chats never get: hos bus tools by bare name (server_start) and Claude built-ins by name (Agent, WebSearch, NotebookEdit); the five every chat needs can't be hidden"
+      "description": "tools its chats never get: hos bus tools by bare name (server_start) and Claude built-ins by name (Agent, WebSearch, NotebookEdit); the five every chat needs can't be hidden, and task_complete is hidden only together with task_claim",
+      "if": { "contains": { "const": "task_complete" } },
+      "then": { "contains": { "const": "task_claim" } }
     },
     "browser": { "type": "boolean", "description": "true: its chats start with the Browser on (the chip's default, and spawns that don't set browser); claude harness only" },
     "picker": { "type": "boolean", "description": "false: spawn-only, left out of the composer's profile picker but still spawnable" }

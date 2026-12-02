@@ -214,6 +214,20 @@ test('a profile that hides a tool every chat needs is a doctor row and its chats
   expect((await hos.client.profiles()).map((p) => p.id)).not.toContain('broken');
 });
 
+test('a profile whose chats can claim a task but not close it is a doctor row; hiding both, or neither, loads', async () => {
+  const brain = await brainWithProfiles();
+  await profile(brain.brainDir, 'claimer', 'description: claims only\nhide_tools: [task_complete]');
+  await profile(brain.brainDir, 'reader', 'description: no task work\nhide_tools: [task_claim, task_complete]');
+  await profile(brain.brainDir, 'worker', 'description: claims and closes\nhide_tools: [task_create]');
+  const hos = await startTestDaemon(brain);
+
+  const rows = (await hos.client.doctorChecks()).filter((item) => item.id === 'profile:profiles/claimer/PROFILE.md');
+  expect(rows[0]?.detail).toContain('task_claim');
+  const ids = (await hos.client.profiles()).map((p) => p.id);
+  expect(ids).not.toContain('claimer');
+  expect(ids).toEqual(expect.arrayContaining(['reader', 'worker']));
+});
+
 test('the profile list shows each profile’s default harness, model and effort', async () => {
   const { hos } = await defaultsDaemon();
   const byId = Object.fromEntries((await hos.client.profiles()).map((p) => [p.id, p.defaults]));

@@ -74,7 +74,8 @@ edit", "plan first, then wait"). That text belongs in a profile.
    it: delete the `- R…` rule lines and the memory lines. Rules come later, from the user's corrections
    (recipe `turn-a-correction-into-a-rule`).
 5. Hide tools only if answer 3 needs it (`hide_tools:` in the frontmatter). Never hide `complete`, `progress_read`,
-   `progress_update`, `history_append` or `handoff_ready`; hos refuses a profile that does.
+   `progress_update`, `history_append` or `handoff_ready`; hos refuses a profile that does. Hide `task_complete`
+   only together with `task_claim`, so a chat that can claim a task can also close it.
 
 ### Check
 
