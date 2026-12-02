@@ -80,8 +80,12 @@ function fallbackInput(asked: OpenCodePermissionAsked): Input {
 
 // An edit or shell ask whose tool the map doesn't know still reaches hos's write-scope and shell rules.
 function failClosed(asked: OpenCodePermissionAsked, tool: CanonicalTool): CanonicalTool {
-  if (asked.action === 'edit' && !EDIT_TOOL_FIELDS[tool.name]) return { name: TOOL.edit, input: { ...tool.input, file_path: asked.resources[0] ?? '' } };
-  if (asked.action === 'shell' && !SHELL_TOOLS.includes(tool.name)) {
+  if (asked.action === 'edit') {
+    const field = EDIT_TOOL_FIELDS[tool.name];
+    if (!field) return { name: TOOL.edit, input: { ...tool.input, file_path: asked.resources[0] ?? '' } };
+    if (typeof tool.input[field] !== 'string' || !tool.input[field]) return { name: tool.name, input: { ...tool.input, [field]: asked.resources[0] ?? '' } };
+  }
+  if (asked.action === 'shell' && (!SHELL_TOOLS.includes(tool.name) || typeof tool.input.command !== 'string')) {
     const command = typeof tool.input.command === 'string' ? tool.input.command : asked.resources.join('\n');
     return { name: TOOL.bash, input: { ...tool.input, command } };
   }

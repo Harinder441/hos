@@ -87,3 +87,10 @@ test('a shell ask uses the called input, an MCP ask maps to mcp__hos__*, and an 
     title: 'external_directory: /etc/*',
   });
 });
+
+test('F1: an edit or shell ask from a native tool the map does not know still becomes Edit with file_path or Bash with command', () => {
+  expect(permissionRequest(asked('edit', ['/repo/a.ts']), { id: 'toolu_2', name: 'mystery_patch', input: { patchText: '@@' } })).toMatchObject({ tool: 'Edit', input: { file_path: '/repo/a.ts', patchText: '@@' } });
+  expect(permissionRequest(asked('edit', ['/repo/b.ts']), { id: 'toolu_2', input: {} })).toMatchObject({ tool: 'Edit', input: { file_path: '/repo/b.ts' } });
+  expect(permissionRequest(asked('shell', ['rm -rf x'], 'toolu_9'), { id: 'toolu_9', name: 'terminal_run', input: { cmd: 'rm -rf x' } })).toMatchObject({ tool: 'Bash', input: { command: 'rm -rf x', cmd: 'rm -rf x' } });
+  expect(permissionRequest(asked('shell', ['ls'], 'toolu_9'), { id: 'toolu_9', name: 'shell', input: { command: 'ls -la' } })).toMatchObject({ tool: 'Bash', input: { command: 'ls -la' } });
+});

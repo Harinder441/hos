@@ -6,6 +6,7 @@ import { FakeClock } from '../src/fakes/fake-clock.js';
 import { ScriptedAgentRuntime } from '../src/fakes/scripted-agent-runtime.js';
 import { gateTool, type GateResult } from '../src/harnesses/gate.js';
 import { canonicalTool } from '../src/harnesses/pi/tools.js';
+import { permissionRequest } from '../src/harnesses/opencode/tools.js';
 import { cleanupAll, collect, startTestDaemon, tempDir, tempGitRepo } from './harness.js';
 import { newTopic } from './topics.js';
 
@@ -82,4 +83,7 @@ test("a Pi write outside a work_dir profile's folder is refused by hos's real wr
   expect(refused).toMatchObject({ allow: false, reason: expect.stringContaining(`${outside} is outside`) });
 
   expect(await sink.beforeTool({ toolUseId: 'toolu_pi_2', tool: 'write', input: native })).toBeUndefined();
+
+  const unknownEdit = permissionRequest({ id: 'per_1', sessionID: 'ses_1', action: 'edit', resources: [outside], source: { type: 'tool', id: 'toolu_oc_1' } }, { id: 'toolu_oc_1', name: 'mystery_patch', input: { patchText: '@@' } });
+  expect(await gateTool(sink, unknownEdit)).toMatchObject({ allow: false, reason: expect.stringContaining(`${outside} is outside`) });
 });

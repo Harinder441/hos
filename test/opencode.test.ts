@@ -9,18 +9,11 @@ import { openCodeHarness } from '../src/harnesses/opencode/index.js';
 import { contractModelScript, leakCheck, runContractScenario } from './contract.js';
 import { cleanupAll, cleanupLater, collect, startTestDaemon, tempDir, tempGitRepo } from './harness.js';
 import { newTopic } from './topics.js';
+import { serversUnder } from './opencode-helpers.js';
 
 afterEach(cleanupAll);
 
 const sentinel = () => 'sk-ant-' + 'hos-sentinel-' + randomBytes(12).toString('hex');
-
-export function serversUnder(dir: string): string[] {
-  const out = execFileSync('ps', ['eww', '-ax', '-o', 'pid=,command='], { encoding: 'utf8' });
-  return out
-    .split('\n')
-    .filter((line) => line.includes(join(dir, 'opencode')) && /opencode/.test(line))
-    .map((line) => line.trim().split(/\s+/)[0]!);
-}
 
 function homeSnapshot(): string {
   const home = process.env.HOME!;
