@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, readdir, rename, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { Chat, EventBody, StatusItem } from './api/types.js';
 import { commitIdentityRefusal } from './commit-identity.js';
@@ -28,6 +29,8 @@ const OLD_PATHS = [/^artifacts\/\d{4}-\d{2}\//, /^artifacts\/handoff\//, /^plans
 const PUSH_EVERY_MS = 60_000;
 const IDLE_SYNC_MS = 5 * 60_000;
 const SYNC_RETRY_MS = 2_000;
+const LOCK_RETRY_MS = [50, 100, 200, 400, 800, 1_600];
+const LOCKED = /\.lock': File exists/;
 export const MOVED_TSV = 'work/_meta/MOVED.tsv';
 
 export interface BrainCommitDeps {
@@ -421,9 +424,18 @@ export class BrainCommits {
     return !['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'].some((name) => existsSync(join(gitDir, name)));
   }
 
+  // Real timers: another process's git lock clears in real time, and a fake clock in tests would never fire.
   private async git(...args: string[]): Promise<string> {
-    const { stdout } = await run('git', args, { cwd: this.deps.brainDir, maxBuffer: 64 * 1024 * 1024 });
-    return stdout;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const { stdout } = await run('git', args, { cwd: this.deps.brainDir, maxBuffer: 64 * 1024 * 1024 });
+        return stdout;
+      } catch (error) {
+        const waitMs = LOCK_RETRY_MS[attempt];
+        if (waitMs === undefined || !LOCKED.test(String((error as { stderr?: unknown }).stderr ?? ''))) throw error;
+        await sleep(waitMs);
+      }
+    }
   }
 
   private log(line: string): Promise<void> {

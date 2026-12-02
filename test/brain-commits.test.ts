@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test } from 'vitest';
 import type { HosEvent } from '../src/api/types.js';
 import { cleanupAll, collect, git, startTestDaemon, tempDir, tempGitRepo } from './harness.js';
+import { deadlineMs } from './helpers.js';
 
 afterEach(cleanupAll);
 
@@ -40,8 +41,8 @@ test('a file with secret-like content is left out of the brain commit, the rest 
 
   await hos.client.sendMessage(chat.id, 'write both');
   const log = join(hos.dataDir, 'brain-commits.log');
-  await expect.poll(() => existsSync(log) && readFileSync(log, 'utf8')).toMatch(/notes\/leak\.md/);
-  await expect.poll(() => inHead('notes/fine.md')).toBe('notes/fine.md');
+  await expect.poll(() => existsSync(log) && readFileSync(log, 'utf8'), { timeout: deadlineMs(5_000) }).toMatch(/notes\/leak\.md/);
+  await expect.poll(() => inHead('notes/fine.md'), { timeout: deadlineMs(5_000) }).toBe('notes/fine.md');
   expect(inHead('notes/leak.md')).toBe('');
   expect(existsSync(leak)).toBe(true);
   await stream.until(committedBy(chat.id, 'notes/fine.md'));
@@ -67,6 +68,29 @@ test('a file with secret-like content is left out of the brain commit, the rest 
   await hos.client.sendMessage(chat.id, 'redacted');
   await stream.until(committedBy(null, 'notes/leak.md'));
   expect((await hos.client.doctorChecks()).some((item) => item.id === 'brain_commits')).toBe(false);
+});
+
+test('a brain commit waits out another git process holding the index lock instead of leaving the files staged', async () => {
+  const brainDir = await tempGitRepo('main');
+  const lock = join(brainDir, '.git', 'index.lock');
+  const hos = await startTestDaemon({
+    brainDir,
+    policyFile: POLICY,
+    script: () => [{ tool: 'Bash', input: { command: 'note' }, output: '', run: 'mkdir -p notes && printf "hi\\n" > notes/a.md' }, { delta: 'noted' }],
+  });
+  const stream = collect(hos.client);
+  const chat = await hos.client.addTopicChat((await hos.client.createTopic({ title: 'Notes' })).id);
+
+  await writeFile(lock, '');
+  await hos.client.sendMessage(chat.id, 'note');
+  const asked = (await stream.until((es) => es.some((e) => e.type === 'approval.requested'))).find((e) => e.type === 'approval.requested') as { approvalId: string };
+  await hos.client.decideApproval(asked.approvalId, 'approve');
+  await stream.until((es) => es.some((e) => e.type === 'message.completed' && e.chatId === chat.id));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await rm(lock);
+
+  await stream.until(committedBy(null, 'notes/a.md'));
+  expect(git(brainDir, 'status', '--porcelain', '--untracked-files=all')).toBe('');
 });
 
 test('brain files a chat made through Bash, deletions included, commit when its turn ends while another chat is still running', async () => {
@@ -113,7 +137,7 @@ test('brain files a chat made through Bash, deletions included, commit when its 
   expect(stream.events.filter((e) => e.type === 'chat.state' && e.chatId === lead.id).at(-1)).toMatchObject({ state: 'running' });
 
   try {
-    await expect.poll(() => git(brainDir, 'status', '--porcelain', '--untracked-files=all'), { timeout: 5_000 }).toBe('');
+    await expect.poll(() => git(brainDir, 'status', '--porcelain', '--untracked-files=all'), { timeout: deadlineMs(5_000) }).toBe('');
     expect(git(brainDir, 'ls-tree', '-r', '--name-only', 'HEAD', '--', folder)).toBe(`${folder}/assets/a.webp`);
   } finally {
     await writeFile(release, '');
