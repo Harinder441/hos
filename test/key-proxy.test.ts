@@ -1,0 +1,86 @@
+import { randomBytes } from 'node:crypto';
+import { afterEach, expect, test } from 'vitest';
+import { startFakeAnthropic, type FakeAnthropic } from '../src/fakes/fake-anthropic.js';
+import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
+import { KeyProxy } from '../src/harnesses/key-proxy.js';
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+  await Promise.all(closers.splice(0).map((close) => close()));
+});
+
+const sentinel = () => 'sk-ant-' + 'hos-sentinel-' + randomBytes(10).toString('hex');
+
+async function setup(script: Parameters<typeof startFakeAnthropic>[0], key: string | undefined) {
+  const fake: FakeAnthropic = await startFakeAnthropic(script);
+  const proxy = new KeyProxy({ keys: new FakeProviderKeys(key ? { anthropic: key } : {}), upstream: fake.baseUrl });
+  closers.push(() => fake.stop(), () => proxy.close());
+  return { fake, proxy };
+}
+
+const ask = (baseUrl: string, body: Record<string, unknown> = { model: 'claude-haiku-5-5', stream: true, messages: [{ role: 'user', content: 'hi' }] }) =>
+  fetch(`${baseUrl}/v1/messages?beta=true`, {
+    method: 'POST',
+    headers: { 'x-api-key': 'hos-proxy-dummy', authorization: 'Bearer hos-proxy-dummy', 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify(body),
+  });
+
+test('the proxy swaps the dummy key for the stored key, so the upstream sees only the real key while the client only ever held a dummy and the token', async () => {
+  const key = sentinel();
+  const { fake, proxy } = await setup([{ text: 'hello' }], key);
+  const lease = await proxy.register('chat-1');
+  expect(lease.baseUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/anthropic\/[0-9a-f]{48}$/);
+  expect(lease.baseUrl).not.toContain(key);
+
+  const answer = await ask(lease.baseUrl);
+  expect(answer.status).toBe(200);
+  expect(await answer.text()).toContain('hello');
+  expect(fake.seenKeys).toEqual([key]);
+  expect(fake.requests[0]).toMatchObject({ method: 'POST', path: '/v1/messages', body: { model: 'claude-haiku-5-5' } });
+});
+
+test('a streamed answer arrives whole and in order', async () => {
+  const text = Array.from({ length: 40 }, (_, i) => `part${i};`).join('');
+  const { proxy } = await setup([{ thinking: 'think', text }], sentinel());
+  const lease = await proxy.register('chat-1');
+  const body = await (await ask(lease.baseUrl)).text();
+  const deltas = [...body.matchAll(/"text_delta","text":"([^"]*)"/g)].map((m) => m[1]).join('');
+  expect(deltas).toBe(text);
+  expect(body.indexOf('message_start')).toBeLessThan(body.indexOf('content_block_start'));
+  expect(body.trim().endsWith('data: {"type":"message_stop"}')).toBe(true);
+});
+
+test('an unknown or revoked token gets 401 and never reaches upstream, and so does a chat with no key set', async () => {
+  const { fake, proxy } = await setup([{ text: 'x' }], sentinel());
+  const lease = await proxy.register('chat-1');
+  const unknown = lease.baseUrl.replace(/[0-9a-f]{48}$/, 'f'.repeat(48));
+  expect((await ask(unknown)).status).toBe(401);
+  lease.revoke();
+  const revoked = await ask(lease.baseUrl);
+  expect(revoked.status).toBe(401);
+  expect(await revoked.json()).toMatchObject({ error: { type: 'authentication_error' } });
+  expect(fake.requests).toEqual([]);
+
+  const empty = await setup([{ text: 'x' }], undefined);
+  const noKey = await ask((await empty.proxy.register('chat-2')).baseUrl);
+  expect(noKey.status).toBe(401);
+  expect(empty.fake.requests).toEqual([]);
+});
+
+test('the proxy writes nothing to the console, so the key and bodies never reach a log', async () => {
+  const key = sentinel();
+  const { proxy } = await setup([{ text: 'ok' }, { error: { status: 500, message: 'boom' } }], key);
+  const logged: unknown[] = [];
+  const saved = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const name of ['log', 'error', 'warn', 'info'] as const) console[name] = (...args: unknown[]) => void logged.push(args);
+  try {
+    const lease = await proxy.register('chat-1');
+    await (await ask(lease.baseUrl)).text();
+    expect((await ask(lease.baseUrl)).status).toBe(500);
+    lease.revoke();
+    await ask(lease.baseUrl);
+  } finally {
+    Object.assign(console, saved);
+  }
+  expect(logged).toEqual([]);
+});

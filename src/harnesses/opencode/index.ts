@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { join } from 'node:path';
 import type { StatusItem } from '../../api/types.js';
 import { UnavailableProviderKeys, type ProviderKeys } from '../../adapters/provider-keys.js';
 import { startFakeAnthropic, type FakeAnthropic } from '../../fakes/fake-anthropic.js';
@@ -48,11 +49,11 @@ export function openCodeHarness(options: OpenCodeHarnessOptions): Harness {
     slots: 2,
     features: { ...NO_FEATURES },
     badge: { text: 'OC', color: '#5b8def' },
-    doctor: () => openCodeDoctor(options.keys, binary),
+    doctor: () => openCodeDoctor(options.keys, binary, join(options.dataDir, 'opencode')),
   };
 }
 
-export async function openCodeDoctor(keys: ProviderKeys, binary: string): Promise<StatusItem[]> {
+export async function openCodeDoctor(keys: ProviderKeys, binary: string, root: string): Promise<StatusItem[]> {
   const key: StatusItem =
     keys instanceof UnavailableProviderKeys
       ? { id: 'harness:opencode:key', label: 'OpenCode key', status: 'off', detail: 'not available on this computer: provider keys are stored on the Mac only for now' }
@@ -63,7 +64,8 @@ export async function openCodeDoctor(keys: ProviderKeys, binary: string): Promis
               : { id: 'harness:opencode:key', label: 'OpenCode key', status: 'warn', detail: 'no Anthropic key set', fix: 'Settings > Provider keys' },
           (): StatusItem => ({ id: 'harness:opencode:key', label: 'OpenCode key', status: 'warn', detail: 'could not read the Keychain' }),
         );
-  const found = await new Promise<string>((resolve) => execFile(binary, ['--version'], { timeout: 10_000 }, (error, stdout) => resolve(error ? '' : String(stdout).trim())));
+  const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? root, XDG_DATA_HOME: join(root, 'doctor', 'data'), XDG_STATE_HOME: join(root, 'doctor', 'state'), XDG_CACHE_HOME: join(root, 'cache'), XDG_CONFIG_HOME: join(root, 'config') };
+  const found = await new Promise<string>((resolve) => execFile(binary, ['--version'], { timeout: 10_000, env }, (error, stdout) => resolve(error ? '' : String(stdout).trim())));
   const version: StatusItem = found.includes(OPENCODE_VERSION)
     ? { id: 'harness:opencode:version', label: 'OpenCode version', status: 'ok', detail: found }
     : { id: 'harness:opencode:version', label: 'OpenCode version', status: 'down', detail: found ? `${found}, hos needs ${OPENCODE_VERSION}` : `the pinned OpenCode binary did not run (${binary})`, fix: 'npm ci in the hos repo' };

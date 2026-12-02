@@ -25,7 +25,7 @@ const READY_MS = 15_000;
 const KILL_GRACE_MS = 2_000;
 const CONTEXT_OPEN = '<hos-context>';
 const CONTEXT_CLOSE = '</hos-context>';
-const DENIED_ACTIONS = ['execute', 'generate_image', 'generate_video', 'automation_*', 'opencode_worktree_*', 'opencode_session_move'];
+const DENIED_ACTIONS = ['execute', 'generate_image', 'generate_video', 'automation_*', 'opencode_worktree_*', 'opencode_worktree_remove', 'opencode_session_move'];
 
 type Client = ReturnType<typeof OpenCode.make>;
 type Event = { type: string; data?: Record<string, any> };
@@ -146,7 +146,7 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
       instructions,
       providers: { anthropic: { settings: { baseURL: `${proxyUrl}/v1`, apiKey: OPENCODE_DUMMY_KEY } } },
       mcp: { servers },
-      policies: skills,
+      policies: [...skills, ...DENIED_ACTIONS.map((tool) => ({ action: 'tool.use', resource: tool, effect: 'deny' }))],
       permissions: [
         { action: '*', resource: '*', effect: 'ask' },
         { action: 'external_directory', resource: '*', effect: 'allow' },
@@ -439,7 +439,7 @@ async function readTranscript(client: Client, sessionId: string): Promise<Transc
   const entries: TranscriptEntry[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < 50; page++) {
-    const result = await client.message.list({ sessionID: sessionId, order: 'asc', limit: 200, ...(cursor ? { cursor } : {}) });
+    const result = await client.message.list(cursor ? { sessionID: sessionId, cursor } : { sessionID: sessionId, order: 'asc', limit: 200 });
     for (const message of result.data as Array<Record<string, any>>) {
       if (message.type === 'user') {
         const text = stripContext(String(message.text ?? ''));
