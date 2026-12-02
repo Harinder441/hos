@@ -84,3 +84,54 @@ test('the proxy writes nothing to the console, so the key and bodies never reach
   }
   expect(logged).toEqual([]);
 });
+
+test('only POST /v1/messages and /v1/messages/count_tokens are forwarded; any other method, path or dot-segment trick gets 403 and never reaches upstream', async () => {
+  const { fake, proxy } = await setup(() => ({ text: 'ok' }), sentinel());
+  const lease = await proxy.register('chat-1');
+  const call = (method: string, path: string) => fetch(`${lease.baseUrl}${path}`, { method, headers: { 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: '{}' }) });
+  const refused: Array<[string, string]> = [
+    ['GET', '/v1/models'],
+    ['GET', '/v1/messages'],
+    ['POST', '/v1/files'],
+    ['GET', '/v1/files/file_1/content'],
+    ['POST', '/v1/messages/batches'],
+    ['POST', '/v1/messages/../files'],
+    ['POST', '/v1/messages/%2e%2e/files'],
+    ['POST', '/v1/messages/%2E%2E/organizations'],
+    ['DELETE', '/v1/messages'],
+    ['POST', '/'],
+  ];
+  for (const [method, path] of refused) {
+    const answer = await call(method, path);
+    expect([method, path, answer.status]).toEqual([method, path, 403]);
+  }
+  expect(fake.requests).toEqual([]);
+
+  expect((await call('POST', '/v1/messages/count_tokens')).status).not.toBe(403);
+  expect((await call('POST', '/v1/messages?beta=true')).status).toBe(200);
+  expect(fake.requests.map((r) => [r.method, r.path])).toEqual([
+    ['POST', '/v1/messages/count_tokens'],
+    ['POST', '/v1/messages'],
+  ]);
+});
+
+test('the key is read from the store once per lease and dropped on revoke, so a new lease reads it again', async () => {
+  const key = sentinel();
+  const fake = await startFakeAnthropic(() => ({ text: 'ok' }));
+  const keys = new FakeProviderKeys({ anthropic: key });
+  const proxy = new KeyProxy({ keys, upstream: fake.baseUrl });
+  closers.push(() => fake.stop(), () => proxy.close());
+  const gets = () => keys.calls.filter((c) => c === 'get anthropic').length;
+
+  const first = await proxy.register('chat-1');
+  for (let i = 0; i < 3; i++) await (await ask(first.baseUrl)).text();
+  expect(gets()).toBe(1);
+  first.revoke();
+  expect((await ask(first.baseUrl)).status).toBe(401);
+  expect(gets()).toBe(1);
+
+  const second = await proxy.register('chat-1');
+  await (await ask(second.baseUrl)).text();
+  expect(gets()).toBe(2);
+  expect(fake.seenKeys).toEqual([key, key, key, key]);
+});

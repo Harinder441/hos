@@ -85,3 +85,14 @@ test('the contract model script plays write → DENIED → retried write → Don
     await fake.stop();
   }
 });
+
+test('the contract model script ignores a trailing system entry, as Pi 1.7 sends one after the last user message or tool result', async () => {
+  const script = contractModelScript();
+  const system = { role: 'system', content: 'patched prompt sections' };
+  const tools = [{ name: 'write' }];
+  const user = (text: string) => ({ role: 'user', content: [{ type: 'text', text }] });
+  const prompts = contractPrompts('/repo/hello.txt');
+  expect(script({ tools, messages: [user(prompts.write), system] }, 0)).toEqual({ toolUse: [{ id: 'toolu_contract_0', name: 'write', input: { path: '/repo/hello.txt', content: 'hi' } }] });
+  expect(script({ tools, messages: [user(prompts.write), { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_contract_0', is_error: true }] }, system] }, 1)).toEqual({ text: 'DENIED' });
+  expect(script({ tools, messages: [user(prompts.recall), system] }, 2)).toEqual({ text: 'hello.txt' });
+});

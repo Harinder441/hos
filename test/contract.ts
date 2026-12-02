@@ -66,7 +66,7 @@ function messageText(message: unknown): string {
 // The model side of the contract scenario: a native write call, DENIED after a refusal, Done. after success, the filename on recall.
 export function contractModelScript(write: ContractNativeWrite = { tool: 'write', pathField: 'path' }): FakeScript {
   return (body, index) => {
-    const messages = Array.isArray(body.messages) ? body.messages : [];
+    const messages = (Array.isArray(body.messages) ? body.messages : []).filter((m: { role?: string }) => m?.role !== 'system');
     if (!Array.isArray(body.tools) || !body.tools.length) return { text: 'Contract' };
     const last = messages.at(-1) as { content?: unknown } | undefined;
     const result = Array.isArray(last?.content) ? last.content.find((block: { type?: string }) => block?.type === 'tool_result') : undefined;
