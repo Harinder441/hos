@@ -123,3 +123,41 @@ test('the composer offers model and effort in one picker, Stop pauses the chat, 
   await expect(pane.getByText('Echo: back again', { exact: true })).toBeVisible();
   await expect(pane.getByText('Echo: drop this', { exact: true })).toHaveCount(0);
 });
+
+test('a queued message and its sent bubble wrap a 400-character unbroken token inside their boxes, with the queued text capped and Steer now and Delete in view @phone', async ({ page }, info) => {
+  const { topicId } = await newTopic({ title: `queued-wrap-${info.project.name}`, repo: tempGitRepo() });
+  await signIn(page);
+  await page.goto(topicHash(topicId));
+  const pane = main(page);
+  const composer = pane.getByRole('form', { name: 'Composer' });
+  const token = 'A'.repeat(400);
+  const big = Array.from({ length: 8 }, () => token).join(' ');
+
+  await send(page, `slowly ${'and on '.repeat(40)}done`);
+  await expect(composer.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await pane.getByLabel('Message').fill(big);
+  await pane.getByLabel('Message').press('Enter');
+  const queued = composer.getByRole('status', { name: 'Queued message' });
+  await expect(queued).toContainText(token);
+  await page.screenshot({ path: info.outputPath(`queued-wrap-${info.project.name}.png`) });
+
+  const fit = (el: Element) => el.scrollWidth <= el.clientWidth;
+  expect(await queued.evaluate(fit)).toBe(true);
+  expect(await queued.locator('span').first().evaluate(fit)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const row = (await queued.boundingBox())!;
+  const text = (await queued.locator('span').first().boundingBox())!;
+  expect(text.x).toBeGreaterThanOrEqual(row.x);
+  expect(text.height).toBeLessThan(200);
+  for (const name of [/Steer now/, 'Delete']) {
+    const button = (await queued.getByRole('button', { name }).boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(row.x + row.width);
+    expect(button.width).toBeGreaterThan(30);
+  }
+
+  await queued.getByRole('button', { name: /Steer now/ }).click();
+  const bubble = pane.locator('.msg-user').filter({ hasText: token });
+  await expect(bubble).toBeVisible({ timeout: 15_000 });
+  expect(await bubble.evaluate(fit)).toBe(true);
+  expect(await pane.locator('.timeline').evaluate(fit)).toBe(true);
+});
