@@ -1308,12 +1308,22 @@
   border-bottom: 1px solid var(--line);
 }
 
+.composer .queue > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 7.5em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .composer .queue b {
   color: var(--ink);
   font-weight: 600;
 }
 
 .composer .queue .btn {
+  flex-shrink: 0;
   min-height: 22px;
   padding: 0 8px;
   font-size: var(--t-xs);
