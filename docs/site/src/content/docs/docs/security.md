@@ -33,8 +33,15 @@ The Pi and OpenCode harnesses run on a provider's API (Anthropic for now), so th
   so it never appears in a process list. Other computers can't store one yet.
 - Only a passkey-signed-in session on this computer can save or clear it. A paired computer, a chat, the bus and MCP
   tools can't set, read or swap it.
-- hos hands the key to the Pi or OpenCode harness in memory when a chat starts. It is never put in policy files, env
-  variables, agent auth files, logs, events or API answers.
+- The key is never put in policy files, env variables, agent auth files, logs, events or API answers.
+- **Pi** runs inside the hos daemon, and hos hands it the key in memory when a chat starts. Pi never writes it to
+  its own auth file.
+- **OpenCode** never sees the key. Its server gets a dummy key and talks to a loopback proxy in the hos daemon, which
+  adds the real key and forwards only `POST /v1/messages` and `POST /v1/messages/count_tokens` to Anthropic. Every
+  other path is refused, and the chat's proxy address stops working when the chat stops.
+- hos's tool gate refuses any shell command that names the key's Keychain item or tries to dump the Keychain, so a
+  chat can't simply read the key back. A deliberately disguised command could still reach it, as with any Keychain
+  item your user account can read.
 - The Claude harness never uses provider keys.
 
 ## Passkey

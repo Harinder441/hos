@@ -6,7 +6,7 @@ description: Short answers to the questions people actually ask, and how changes
 ## Questions
 
 **Does it only work with Claude?**
-Claude is built in. Any agent that speaks the Agent Client Protocol plugs in through the generic ACP harness, and
+Claude, Pi and OpenCode are built in. Any agent that speaks the Agent Client Protocol plugs in through the generic ACP harness, and
 you can add others. See [Add a harness](../add-a-harness/).
 
 **Is this allowed with my Claude plan?**

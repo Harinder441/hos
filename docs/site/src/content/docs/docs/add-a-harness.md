@@ -3,10 +3,11 @@ title: Add a harness
 description: What hos needs from any coding agent, the two ways to plug one in (ACP or an SDK), and how to test it.
 ---
 
-A harness is how hos runs one kind of coding agent. hos ships two: **Claude**, which runs the real Claude Code
-through its Agent SDK, and a **generic ACP harness** for any agent that speaks the
-[Agent Client Protocol](https://agentclientprotocol.com). Adding an ACP agent is one entry under `harnesses:` in
-your brain's `hos/policy.yaml`; anything else is one plug-in file in your brain plus one line in `plugins:`.
+A harness is how hos runs one kind of coding agent. hos ships **Claude**, which runs the real Claude Code through
+its Agent SDK; **Pi** and **OpenCode** (see [below](#pi-and-opencode)); and a **generic ACP harness** for any agent
+that speaks the [Agent Client Protocol](https://agentclientprotocol.com). Adding an ACP agent is one entry under
+`harnesses:` in your brain's `hos/policy.yaml`; anything else is one plug-in file in your brain plus one line in
+`plugins:`.
 
 :::note[Unstable until 1.0]
 The harness interface may change before hos 1.0. A release that breaks it says so in its release notes, and the
@@ -14,6 +15,20 @@ plug-in API carries a version number (`apiVersion`) that hos checks when it load
 :::
 
 Your agent can do all of this with the hos skill's [Add a harness](../extend-hos/#add-a-harness) recipe.
+
+## Pi and OpenCode
+
+Pi and OpenCode are built in next to Claude. Both run Claude models (Sonnet, Opus, Haiku) on your own Anthropic API
+key, so you can compare the agents themselves on the same model. Pick them in the new-chat harness picker.
+
+- **Set up.** Enter the key once in **Settings → Provider keys**. hos stores it in the macOS Keychain and never shows
+  it again. Mac only for now; on other computers the Doctor row says the key isn't available. See
+  [Provider keys](../security/#provider-keys).
+- **What their chats have:** streaming replies, hos tools, resume after idle or a restart, approvals, locks and write
+  scope through the same tool gate as Claude, token cost per turn, and the handoff stop.
+- **What they don't have yet:** Take over, plan mode, the browser, context refresh and plan-limit windows.
+- **Cost.** These chats bill your API key per token. Claude chats stay on your Claude subscription and never use the
+  key.
 
 ## What hos needs from any agent
 

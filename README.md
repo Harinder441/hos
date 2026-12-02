@@ -31,8 +31,8 @@ macOS, Linux or WSL2 · Node 22, git, a C/C++ toolchain · no API key: Claude ru
   plan's limits; one switch stops every agent.
 - **Anywhere.** Install the web app on your phone, get push, approve from there. hos listens on localhost only; reach
   it through your own Tailscale tailnet or Cloudflare Tunnel, signed in with a passkey.
-- **Agents.** Claude Code runs under your own Claude login. Any agent that speaks the Agent Client Protocol plugs in
-  through the generic ACP harness.
+- **Agents.** Claude Code runs under your own Claude login. Pi and OpenCode are built in and run Claude models on your
+  own Anthropic API key. Any agent that speaks the Agent Client Protocol plugs in through the generic ACP harness.
 
 ## Docs
 

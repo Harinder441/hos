@@ -66,6 +66,7 @@ read the source.
 ## Agents
 
 - **Claude.** Runs the real Claude Code under your own Claude login. hos never sees your credentials.
+- **Pi and OpenCode.** Built in. They run Claude models on your own Anthropic API key, kept in the macOS Keychain. See [Pi and OpenCode](../add-a-harness/#pi-and-opencode).
 - **Any ACP agent.** Agents that speak the Agent Client Protocol plug in through the generic ACP harness.
 - **Add your own.** An ACP agent is one entry in your policy's `harnesses:` list; any other agent is one plug-in file in your brain. See [Add a harness](../add-a-harness/).
 
