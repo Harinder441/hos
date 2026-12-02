@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { startFakeAnthropic, type FakeAnthropic } from '../src/fakes/fake-anthropic.js';
 import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
 import { openCodeHarness } from '../src/harnesses/opencode/index.js';
@@ -11,7 +11,10 @@ import { cleanupAll, cleanupLater, collect, startTestDaemon, tempDir, tempGitRep
 import { newTopic } from './topics.js';
 import { serversUnder } from './opencode-helpers.js';
 
-afterEach(cleanupAll);
+afterEach(async () => {
+  await cleanupAll();
+  vi.unstubAllEnvs();
+});
 
 const sentinel = () => 'sk-ant-' + 'hos-sentinel-' + randomBytes(12).toString('hex');
 
@@ -127,4 +130,50 @@ test('an OpenCode chat leaks the key nowhere: not the data dirs, the server env,
   await hos.stop();
   expect(serversUnder(dataDir)).toEqual([]);
   expect(homeSnapshot()).toBe(before);
+}, 90_000);
+
+test("an OpenCode chat's shell finds node on the daemon's PATH like Pi's bash, gets only the base env, and a non-zero exit is a failed tool call", async () => {
+  const bin = await tempDir('hos-bin-');
+  await writeFile(join(bin, 'node'), `#!/bin/sh\nif [ "$1" = "--version" ]; then echo fake-node-v99; exit 0; fi\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+  vi.stubEnv('HOS_TEST_DAEMON_ONLY', 'daemon-only-canary');
+  const brainDir = await tempDir('hos-brain-');
+  await writeFile(join(brainDir, 'CLAUDE.md'), '# brain\n');
+  const dataDir = await tempDir('hos-data-');
+  const steps = [
+    { id: 'toolu_node', name: 'shell', input: { command: 'node --version' } },
+    { id: 'toolu_fail', name: 'shell', input: { command: 'echo before; exit 3' } },
+    { id: 'toolu_ok', name: 'shell', input: { command: 'true' } },
+    { id: 'toolu_env', name: 'shell', input: { command: 'env' } },
+  ];
+  const fake = await startFakeAnthropic((body) => {
+    if (!Array.isArray(body.tools) || !body.tools.length) return { text: 'Shell check' };
+    const step = steps[JSON.stringify(body.messages).split('"tool_result"').length - 1];
+    return step ? { toolUse: [step] } : { text: 'Shell checks done.' };
+  });
+  cleanupLater(() => fake.stop());
+  const hos = await startTestDaemon({ brainDir, dataDir, extraHarnesses: [openCodeHarness({ keys: new FakeProviderKeys({ anthropic: sentinel() }), dataDir, upstream: fake.baseUrl })] });
+  const approve = hos.client.subscribe((event) => {
+    if (event.type === 'approval.requested') void hos.client.decideApproval(event.approvalId, 'approve').catch(() => {});
+  });
+  cleanupLater(async () => approve.close());
+  const project = await hos.client.createProject(await tempGitRepo());
+  const topic = await newTopic(hos.client, project.id, 'shell');
+  const chat = await hos.client.createChat(topic.id, { agent: 'opencode' });
+  const stream = collect(hos.client);
+  await hos.client.sendMessage(chat.id, 'Run the shell checks.');
+  const events = await stream.until((es) => es.some((e) => e.type === 'message.completed' && e.chatId === chat.id && e.text.includes('Shell checks done.')), 30_000);
+
+  const completed = new Map(events.flatMap((e) => (e.type === 'tool.completed' && e.chatId === chat.id ? [[e.toolUseId, e]] : [])));
+  expect(completed.get('toolu_node')).toMatchObject({ isError: false, output: expect.stringContaining('fake-node-v99') });
+  expect(completed.get('toolu_fail')).toMatchObject({ isError: true, output: expect.stringContaining('before') });
+  expect(completed.get('toolu_ok')).toMatchObject({ isError: false });
+  const envOut = (completed.get('toolu_env') as { output: string }).output;
+  expect(envOut.split('\n').some((line) => line.startsWith(`PATH=${bin}:`))).toBe(true);
+  expect(envOut).not.toContain('daemon-only-canary');
+  expect(envOut).not.toMatch(/OPENCODE_(SERVER_PASSWORD|CONFIG_CONTENT)|XDG_DATA_HOME/);
+  const results = (await hos.client.getTranscript(chat.id)).flatMap((entry) => (entry.kind === 'tool_result' ? [[entry.toolUseId, entry.isError]] : []));
+  expect(Object.fromEntries(results)).toMatchObject({ toolu_node: false, toolu_fail: true, toolu_ok: false });
+  await hos.stop();
+  expect(serversUnder(dataDir)).toEqual([]);
 }, 90_000);

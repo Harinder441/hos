@@ -26,6 +26,7 @@ const READY_MS = 15_000;
 const KILL_GRACE_MS = 2_000;
 const CONTEXT_OPEN = '<hos-context>';
 const CONTEXT_CLOSE = '</hos-context>';
+const BASE_ENV = ['PATH', 'HOME', 'SHELL', 'LANG', 'USER', 'TMPDIR'];
 const DENIED_ACTIONS = ['execute', 'generate_image', 'generate_video', 'automation_*', 'opencode_worktree_*', 'opencode_worktree_remove', 'opencode_session_move'];
 
 type Client = ReturnType<typeof OpenCode.make>;
@@ -80,7 +81,7 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
       server = await this.spawnServer(chatDir, this.config(spec, chatDir, model, lease.baseUrl));
       const sessionId = await openSession(server.client, spec, model);
       writeFileSync(join(chatDir, 'session'), sessionId);
-      if (Object.keys(spec.env).length) await server.client.session.environment({ sessionID: sessionId, variables: spec.env });
+      await server.client.session.environment({ sessionID: sessionId, variables: shellEnv(spec.env) });
       this.live.set(sessionId, { server, sessionId });
       const memory = [...(await memoryFiles(spec.cwd, ['AGENTS.md'])), ...(spec.brainDir && spec.brainDir !== spec.cwd ? await memoryFiles(spec.brainDir, ['AGENTS.md']) : [])];
       sink.event({ type: 'context.loaded', memoryFiles: memory, skills: [] });
@@ -283,7 +284,7 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
           return sink.event({ type: 'tool.started', toolUseId: id, name: tool.name, input: tool.input });
         }
         case 'session.tool.success':
-          return sink.event({ type: 'tool.completed', toolUseId: String(data.id), output: contentText(data.content), isError: false });
+          return sink.event({ type: 'tool.completed', toolUseId: String(data.id), output: contentText(data.content), isError: failedExit(data.metadata) });
         case 'session.tool.failed':
           return sink.event({ type: 'tool.completed', toolUseId: String(data.id), output: String(data.error?.message ?? data.error?.type ?? 'tool failed'), isError: true });
         case 'session.step.ended': {
@@ -453,7 +454,7 @@ async function readTranscript(client: Client, sessionId: string): Promise<Transc
         if (part.type !== 'tool') continue;
         const tool = canonicalTool(String(part.name), part.state?.input);
         entries.push({ kind: 'tool_use', toolUseId: String(part.id), name: tool.name, input: tool.input });
-        if (part.state?.status === 'completed') entries.push({ kind: 'tool_result', toolUseId: String(part.id), output: contentText(part.state.content), isError: false });
+        if (part.state?.status === 'completed') entries.push({ kind: 'tool_result', toolUseId: String(part.id), output: contentText(part.state.content), isError: failedExit(part.state.metadata) });
         if (part.state?.status === 'error') entries.push({ kind: 'tool_result', toolUseId: String(part.id), output: String(part.state.error?.message ?? 'tool failed'), isError: true });
       }
     }
@@ -461,6 +462,16 @@ async function readTranscript(client: Client, sessionId: string): Promise<Transc
     if (!cursor) break;
   }
   return entries;
+}
+
+// session.environment replaces the shell's whole env, so the daemon's PATH goes with it, as Pi's bash tool gets it.
+function shellEnv(env: Record<string, string>): Record<string, string> {
+  const base = Object.fromEntries(BASE_ENV.flatMap((name) => (process.env[name] ? [[name, process.env[name]!]] : [])));
+  return { ...base, ...env };
+}
+
+function failedExit(metadata: Record<string, unknown> | undefined): boolean {
+  return Number(metadata?.exit ?? 0) !== 0;
 }
 
 function contentText(content: unknown): string {
