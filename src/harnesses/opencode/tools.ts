@@ -1,6 +1,6 @@
 import type { PermissionRequest } from '../../adapters/agent-runtime.js';
 import { asInput } from '../pi/tools.js';
-import { HOS_TOOL_PREFIX, mcpTool, TOOL, type CanonicalTool } from '../tools.js';
+import { EDIT_TOOL_FIELDS, HOS_TOOL_PREFIX, mcpTool, SHELL_TOOLS, TOOL, type CanonicalTool } from '../tools.js';
 
 type Input = Record<string, unknown>;
 
@@ -78,10 +78,20 @@ function fallbackInput(asked: OpenCodePermissionAsked): Input {
   return { resources: asked.resources };
 }
 
+// An edit or shell ask whose tool the map doesn't know still reaches hos's write-scope and shell rules.
+function failClosed(asked: OpenCodePermissionAsked, tool: CanonicalTool): CanonicalTool {
+  if (asked.action === 'edit' && !EDIT_TOOL_FIELDS[tool.name]) return { name: TOOL.edit, input: { ...tool.input, file_path: asked.resources[0] ?? '' } };
+  if (asked.action === 'shell' && !SHELL_TOOLS.includes(tool.name)) {
+    const command = typeof tool.input.command === 'string' ? tool.input.command : asked.resources.join('\n');
+    return { name: TOOL.bash, input: { ...tool.input, command } };
+  }
+  return tool;
+}
+
 export function permissionRequest(asked: OpenCodePermissionAsked, call?: OpenCodeToolCall, mcpServers?: readonly string[]): PermissionRequest {
   const matched = call && asked.source?.id === call.id ? call : undefined;
   const native = matched?.name ?? ACTION_TOOLS[asked.action] ?? asked.action;
-  const tool = canonicalTool(native, matched ? matched.input : fallbackInput(asked), mcpServers);
+  const tool = failClosed(asked, canonicalTool(native, matched ? matched.input : fallbackInput(asked), mcpServers));
   return {
     toolUseId: asked.source?.id ?? asked.id,
     tool: tool.name,

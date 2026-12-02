@@ -319,7 +319,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
     sources,
     sourcesInfo,
     pluginChecks: () => pluginRows,
-    harnessChecks: async () => [...harnessRows, ...(await signInRows(harnesses, harnessSignedIn))],
+    harnessChecks: async () => [...harnessRows, ...(await signInRows(harnesses, harnessSignedIn)), ...(await Promise.all(harnesses.all().map((h) => h.doctor?.() ?? Promise.resolve([])))).flat()],
     home: () => homeAlerts.summary(hos.governorStatus(), hos.listInbox()),
     settings: async () => {
       const port = (http.server.address() as AddressInfo).port;

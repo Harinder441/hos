@@ -1,5 +1,5 @@
 import type { AgentRuntime } from '../adapters/agent-runtime.js';
-import type { HarnessFeatures, HarnessMark, ModelsConfig } from '../api/types.js';
+import type { HarnessFeatures, HarnessMark, ModelsConfig, StatusItem } from '../api/types.js';
 
 export type { HarnessFeatures, HarnessMark } from '../api/types.js';
 
@@ -16,6 +16,7 @@ export interface Harness {
   features: HarnessFeatures;
   aliases?: string[];
   badge?: HarnessMark;
+  doctor?(): Promise<StatusItem[]>;
 }
 
 export class Harnesses {
