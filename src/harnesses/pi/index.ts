@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ModelsConfig, StatusItem } from '../../api/types.js';
 import { UnavailableProviderKeys, type ProviderKeys } from '../../adapters/provider-keys.js';
-import { startFakeAnthropic } from '../../fakes/fake-anthropic.js';
+import { startFakeAnthropic, type FakeAnthropic } from '../../fakes/fake-anthropic.js';
 import { NO_FEATURES, type Harness } from '../harness.js';
 import { PI_DEFAULT_MODEL, PI_KEY_MISSING, PiAgentRuntime } from './runtime.js';
 
@@ -54,13 +54,14 @@ export async function piDoctor(keys: ProviderKeys, installed: string | null = in
 }
 
 export function piHarness(options: PiHarnessOptions): Harness {
-  const scriptedUrl = options.scripted && !options.baseUrl ? () => startFakeAnthropic(() => ({ text: SCRIPTED_REPLY })).then((fake) => fake.baseUrl) : undefined;
+  let fake: Promise<FakeAnthropic> | undefined;
+  const scriptedUrl = options.scripted && !options.baseUrl ? async () => (await (fake ??= startFakeAnthropic(() => ({ text: SCRIPTED_REPLY })))).baseUrl : undefined;
   const baseUrl = options.baseUrl ?? scriptedUrl;
   return {
     id: 'pi',
     label: 'Pi',
     pool: 'pi',
-    runtime: new PiAgentRuntime({ keys: options.keys, dataDir: options.dataDir, ...(baseUrl ? { baseUrl } : {}) }),
+    runtime: new PiAgentRuntime({ keys: options.keys, dataDir: options.dataDir, ...(baseUrl ? { baseUrl } : {}), ...(scriptedUrl ? { onDispose: () => fake?.then((started) => started.stop()) } : {}) }),
     models: () => PI_MODELS,
     slots: PI_SLOTS,
     features: NO_FEATURES,

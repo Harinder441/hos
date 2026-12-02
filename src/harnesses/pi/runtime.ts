@@ -1,10 +1,12 @@
 import { mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type {
   AgentSession as PiSession,
   AgentSessionEvent,
   ExtensionFactory,
   ExtensionUIContext,
+  McpExtensionOptions,
   McpServerEntry,
   ModelRuntime,
   SessionManager,
@@ -28,10 +30,14 @@ const STOP_BLOCK = 'hos-stop-block';
 const PI_TOOLS = ['+grep', '+find', '+ls'];
 const BASE_ENV = ['PATH', 'HOME', 'SHELL', 'LANG', 'USER', 'TMPDIR'];
 const LEVELS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+const PI_NAMES: Record<string, string> = { Bash: 'bash', Read: 'read', Write: 'write', Edit: 'edit', Grep: 'grep', Glob: 'find', LS: 'ls' };
 
 const NODE_DISPATCHER = Symbol.for('undici.globalDispatcher.1');
 
-type Sdk = typeof import('@earendil-works/pi-coding-agent') & { InMemoryCredentialStore: typeof import('@earendil-works/pi-ai').InMemoryCredentialStore };
+type Sdk = typeof import('@earendil-works/pi-coding-agent') & {
+  InMemoryCredentialStore: typeof import('@earendil-works/pi-ai').InMemoryCredentialStore;
+  mcpCredentials(): NonNullable<McpExtensionOptions['credentials']>;
+};
 let sdk: Promise<Sdk> | undefined;
 
 // Pi's index loads npm undici, which swaps Node's global fetch dispatcher for its own on import; every other fetch in the daemon (web push included) must keep Node's.
@@ -41,8 +47,11 @@ export function loadPi(): Promise<Sdk> {
     const slot = globalThis as unknown as Record<symbol, unknown>;
     const node = slot[NODE_DISPATCHER];
     const [pi, ai] = await Promise.all([import('@earendil-works/pi-coding-agent'), import('@earendil-works/pi-ai')]);
+    // Pi 1.7.0 exports neither the MCP OAuth store nor its backends, and the default store lives in ~/.pi/agent.
+    const dist = dirname(fileURLToPath(import.meta.resolve('@earendil-works/pi-coding-agent')));
+    const [oauth, auth] = await Promise.all([import(pathToFileURL(join(dist, 'extensions', 'mcp', 'oauth.js')).href), import(pathToFileURL(join(dist, 'core', 'auth-storage.js')).href)]);
     if (node !== undefined) slot[NODE_DISPATCHER] = node;
-    return { ...pi, InMemoryCredentialStore: ai.InMemoryCredentialStore };
+    return { ...pi, InMemoryCredentialStore: ai.InMemoryCredentialStore, mcpCredentials: () => new oauth.McpOAuthCredentialStore(new auth.InMemoryAuthStorageBackend()) };
   })();
   return sdk;
 }
@@ -54,6 +63,7 @@ export interface PiRuntimeOptions {
   keys: ProviderKeys;
   dataDir: string;
   baseUrl?: string | (() => Promise<string>);
+  onDispose?: () => unknown;
 }
 
 export class PiAgentRuntime implements AgentRuntime {
@@ -62,6 +72,10 @@ export class PiAgentRuntime implements AgentRuntime {
   private readonly files = new Map<string, string>();
 
   constructor(private readonly options: PiRuntimeOptions) {}
+
+  dispose(): void {
+    void Promise.resolve(this.options.onDispose?.()).catch(() => undefined);
+  }
 
   private get agentDir(): string {
     return join(this.options.dataDir, 'pi', 'agent');
@@ -97,7 +111,7 @@ export class PiAgentRuntime implements AgentRuntime {
     await mkdir(this.agentDir, { recursive: true, mode: 0o700 });
     await mkdir(this.sessionDir, { recursive: true, mode: 0o700 });
 
-    const settingsManager = SettingsManager.inMemory({});
+    const settingsManager = SettingsManager.inMemory({ cacheWarming: 'off' });
     const env = chatEnv(spec.env);
     const resourceLoader = new DefaultResourceLoader({
       cwd: spec.cwd,
@@ -121,7 +135,7 @@ export class PiAgentRuntime implements AgentRuntime {
       sessionManager,
       settingsManager,
       tools: PI_TOOLS,
-      excludeTools: (spec.hideTools ?? []).filter((name) => name.startsWith('mcp__')),
+      excludeTools: (spec.hideTools ?? []).flatMap((name) => (name.startsWith('mcp__') ? [name] : PI_NAMES[name] ? [PI_NAMES[name]!] : [])),
       customTools: [createBashToolDefinition(spec.cwd, { exposeSessionEnvironment: false, spawnHook: (context) => ({ ...context, env: { ...env } }) }) as unknown as ToolDefinition],
     });
     await session.bindExtensions({
@@ -161,7 +175,7 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   private async mcp(spec: AgentChatSpec): Promise<ExtensionFactory> {
-    const { createMcpExtension } = await loadPi();
+    const { createMcpExtension, mcpCredentials } = await loadPi();
     const servers: McpServerEntry[] = [
       ...(spec.bus ? [{ name: HOS_SERVER, url: spec.bus.url, headers: { Authorization: `Bearer ${spec.bus.token}` } }] : []),
       ...(spec.mcpServers ?? []),
@@ -169,6 +183,7 @@ export class PiAgentRuntime implements AgentRuntime {
     return createMcpExtension({
       loadConfig: () => ({ servers, errors: [], autoEnableCodemode: false }),
       logPath: join(this.options.dataDir, 'pi', 'mcp.log'),
+      credentials: mcpCredentials(),
       updateConfig: () => {},
     });
   }

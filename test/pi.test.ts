@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import dns from 'node:dns';
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -178,3 +178,37 @@ test('the Pi doctor rows say whether the key is set from the store, never the va
     ['Pi version', PI_VERSION],
   ]);
 });
+
+test('after a Pi turn settles no further request reaches the provider, so idle cache warming is off', async () => {
+  const { hos, model, chat, stream } = await piDaemon((body) => (Array.isArray(body.tools) && body.tools.length ? { text: 'ok' } : { text: 'title' }));
+  await hos.client.sendMessage(chat.id, 'hello');
+  await stream.until(settled(chat.id, 1), TIMEOUT);
+  const after = model.requests.length;
+
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+
+  expect(after).toBeGreaterThan(0);
+  expect(model.requests.length).toBe(after);
+}, 30_000);
+
+test('a profile’s hide_tools with Claude names hides the matching Pi tools from the model', async () => {
+  const model = await startFakeAnthropic(() => ({ text: 'ok' }));
+  cleanupLater(() => model.stop());
+  const brainDir = await brain();
+  await mkdir(join(brainDir, 'profiles', 'lean'), { recursive: true });
+  await writeFile(join(brainDir, 'profiles', 'lean', 'PROFILE.md'), '---\ndescription: fewer tools\nhide_tools: [Bash, Glob]\n---\nlean body.\n');
+  const dataDir = await tempDir('hos-data-');
+  const hos = await startTestDaemon({ brainDir, dataDir, extraHarnesses: [piHarness({ keys: new FakeProviderKeys({ anthropic: sentinel() }), dataDir, baseUrl: model.baseUrl })] });
+  const project = await hos.client.createProject(await tempGitRepo());
+  const topic = await newTopic(hos.client, project.id, 'pi');
+  const chat = await hos.client.addTopicChat(topic.id, { profile: 'lean', agent: 'pi' });
+  const stream = collect(hos.client);
+
+  await hos.client.sendMessage(chat.id, 'hello');
+  await stream.until(settled(chat.id, 1), TIMEOUT);
+
+  const tools = ((model.requests.find((r) => Array.isArray(r.body.tools) && r.body.tools.length)?.body.tools ?? []) as Array<{ name: string }>).map((t) => t.name);
+  expect(tools).toContain('read');
+  expect(tools).not.toContain('bash');
+  expect(tools).not.toContain('find');
+}, 30_000);
