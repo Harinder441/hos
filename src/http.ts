@@ -46,6 +46,11 @@ const CONTENT_TYPES: Record<string, string> = {
 export const BUS_PATH = '/bus';
 
 const CATCH_UP_FRAME = 500;
+const SLOW_REQUEST_MS = 500;
+
+function logSlow(what: string, ms: number): void {
+  console.log(`${new Date().toISOString()} slow: ${what.replace(/[^\x20-\x7e]/g, ' ').slice(0, 160)} ${Math.round(ms)} ms`);
+}
 
 const COMPUTER_ROUTES: Array<[string, RegExp]> = [
   ['GET', /^\/api\/computer\/topics$/],
@@ -271,6 +276,15 @@ export function createHttpServer(
       },
     ],
     ['GET', /^\/api\/snapshot$/, async () => hos.uiSnapshot()],
+    [
+      'POST',
+      /^\/api\/timings$/,
+      async (body) => {
+        if (typeof body.ms !== 'number' || !Number.isFinite(body.ms)) throw new HosError(400, 'ms must be a number');
+        logSlow(`in the web app: ${text(body, 'what')}`, body.ms);
+        return {};
+      },
+    ],
     ['GET', /^\/api\/projects$/, async () => hos.listProjects()],
     ['POST', /^\/api\/projects$/, (body) => hos.createProject(text(body, 'path'))],
     ['POST', /^\/api\/projects\/([^/]+)\/rename$/, (body, [projectId]) => hos.renameProject(decodeURIComponent(projectId!), text(body, 'name'))],
@@ -681,6 +695,13 @@ export function createHttpServer(
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://hos.local');
+    if (url.pathname.startsWith('/api/')) {
+      const started = performance.now();
+      res.once('finish', () => {
+        const ms = performance.now() - started;
+        if (ms >= SLOW_REQUEST_MS) logSlow(`${req.method} ${url.pathname} answered ${res.statusCode}`, ms);
+      });
+    }
     const preview = await previewPort(req);
     if (preview && 'refuse' in preview) return sendJson(res, preview.refuse, { error: 'no such preview, or no valid Cloudflare Access token' });
     if (preview) return proxyPreview(preview.port, req, res);

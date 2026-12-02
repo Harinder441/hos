@@ -1,7 +1,7 @@
 import type { Chat, ComputersView, Effort, InboxItem, Topic } from '../../../src/api/types.js';
 import { topicUnseen } from '../../../src/api/types.js';
 import { client } from '../lib.js';
-import { lineageChats, openInbox, type State } from '../state.js';
+import { lineageChats, openInbox, type State, type TimelineItem } from '../state.js';
 import { approvalText, runningSubagents, topicRoots } from '../topic/timeline.js';
 
 export type Sign = 'needs' | 'running' | 'stopped' | 'done' | 'idle';
@@ -65,8 +65,15 @@ function needsText(state: State, item: InboxItem, topicId: string): string {
   return approval?.kind === 'approval' ? approvalText(state.chats[item.chatId!], approval, topicRoots(state, topicId)) : item.title;
 }
 
+const needsByState = new WeakMap<State, NeedsItem[]>();
+const chatsByTopic = new WeakMap<State['chats'], Map<string, Chat[]>>();
+const lastMessages = new WeakMap<TimelineItem[], number>();
+const rowsByState = new WeakMap<State, TopicRow[]>();
+
 export function needsYou(state: State): NeedsItem[] {
-  return openInbox(state)
+  const known = needsByState.get(state);
+  if (known) return known;
+  const needs = openInbox(state)
     .filter((item) => NEEDS_KINDS.has(item.kind))
     .flatMap((item): NeedsItem[] => {
       const topicId = item.topicId ?? (item.chatId ? topicOfChat(state, item.chatId) : undefined);
@@ -74,10 +81,22 @@ export function needsYou(state: State): NeedsItem[] {
       return [{ id: item.id, topicId, chatId: item.chatId, kind: item.kind as NeedsItem['kind'], text: needsText(state, item, topicId), at: item.createdAt }];
     })
     .sort((a, b) => a.at - b.at);
+  needsByState.set(state, needs);
+  return needs;
 }
 
 function topicChats(state: State, topicId: string): Chat[] {
-  return Object.values(state.chats).filter((chat) => chat.topicId === topicId);
+  let index = chatsByTopic.get(state.chats);
+  if (!index) {
+    index = new Map();
+    for (const chat of Object.values(state.chats)) {
+      const list = index.get(chat.topicId);
+      if (list) list.push(chat);
+      else index.set(chat.topicId, [chat]);
+    }
+    chatsByTopic.set(state.chats, index);
+  }
+  return index.get(topicId) ?? [];
 }
 
 function newest(state: State, chat: Chat): Chat {
@@ -90,15 +109,27 @@ function heads(state: State, topicId: string): Chat[] {
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
+function lastMessageIn(items: TimelineItem[]): number {
+  let at = lastMessages.get(items);
+  if (at === undefined) {
+    at = items.reduce((last, item) => (item.kind === 'message' && item.at > last ? item.at : last), -Infinity);
+    lastMessages.set(items, at);
+  }
+  return at;
+}
+
 function lastMessageAt(state: State, chat: Chat): number {
-  return lineageChats(state, chat).reduce(
-    (last, c) => (state.timeline[c.id] ?? []).reduce((at, item) => (item.kind === 'message' && item.at > at ? item.at : at), last),
-    chat.createdAt,
-  );
+  return lineageChats(state, chat).reduce((last, c) => Math.max(last, lastMessageIn(state.timeline[c.id] ?? [])), chat.createdAt);
 }
 
 function lastActive(state: State, chats: Chat[]): Chat | undefined {
-  return chats.reduce<Chat | undefined>((best, chat) => (!best || lastMessageAt(state, chat) >= lastMessageAt(state, best) ? chat : best), undefined);
+  let best: Chat | undefined;
+  let bestAt = -Infinity;
+  for (const chat of chats) {
+    const at = lastMessageAt(state, chat);
+    if (!best || at >= bestAt) [best, bestAt] = [chat, at];
+  }
+  return best;
 }
 
 function chatSign(state: State, chat: Chat, needs: NeedsItem[]): Sign {
@@ -167,13 +198,17 @@ export function topicRow(state: State, topicId: string): TopicRow | undefined {
 const byRow = (a: TopicRow, b: TopicRow) => Number(b.desk) - Number(a.desk) || SIGN_ORDER.indexOf(a.sign) - SIGN_ORDER.indexOf(b.sign) || b.lastActivityAt - a.lastActivityAt;
 
 export function topicRows(state: State): TopicRow[] {
-  return Object.values(state.topics)
+  const known = rowsByState.get(state);
+  if (known) return known;
+  const rows = Object.values(state.topics)
     .filter((topic) => topic.state !== 'archived')
     .flatMap((topic) => {
       const row = topicRow(state, topic.id);
       return row ? [row] : [];
     })
     .sort(byRow);
+  rowsByState.set(state, rows);
+  return rows;
 }
 
 export function mergedTopicRows(state: State, rows: TopicRow[], view: ComputersView | undefined): TopicRow[] {

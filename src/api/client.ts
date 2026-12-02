@@ -231,6 +231,10 @@ export class HosClient {
     return this.post(`/api/topics/${encodeURIComponent(topicId)}/archive`, {});
   }
 
+  async reportTiming(what: string, ms: number): Promise<void> {
+    await this.post('/api/timings', { what, ms });
+  }
+
   markTopicSeen(topicId: string): Promise<Topic> {
     return this.post(`/api/topics/${encodeURIComponent(topicId)}/seen`, {});
   }
