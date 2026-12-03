@@ -20,8 +20,9 @@ const sentinel = () => 'sk-ant-' + 'hos-sentinel-' + randomBytes(12).toString('h
 
 function homeSnapshot(): string {
   const home = process.env.HOME!;
+  const format = process.platform === 'darwin' ? ['-f', '%m %z %N'] : ['-c', '%Y %s %n'];
   try {
-    return execFileSync('find', [join(home, '.local/share/opencode'), join(home, '.local/state/opencode'), '-exec', 'stat', '-f', '%m %z %N', '{}', ';'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return execFileSync('find', [join(home, '.local/share/opencode'), join(home, '.local/state/opencode'), '-exec', 'stat', ...format, '{}', ';'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch (error) {
     return String((error as { stdout?: string }).stdout ?? '');
   }
