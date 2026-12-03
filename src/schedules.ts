@@ -123,7 +123,7 @@ export function sameHost(a: string, b: string): boolean {
 }
 
 export function unattendedHeader(id: string, at: number): string {
-  return `Unattended scheduled run (schedule ${id}, ${localDate(at)} ${localTime(at)} ${zoneLabel(at)}) — nobody is watching. Your profile's rules for unattended runs say what you may change; where they say nothing, do research, reports and brain notes only (no merges, deploys, PRs or other-repo edits). Don't wait for plan approval or ask questions — write anything bigger as a plan in your work folder for ${owner()} to approve later. End with a push notification summary.`;
+  return `Unattended scheduled run (schedule ${id}, ${localDate(at)} ${localTime(at)} ${zoneLabel(at)}) — nobody is watching. Your profile's rules for unattended runs say what you may change; where they say nothing, do research, reports and brain notes only (no merges, deploys, PRs or other-repo edits). Don't wait for plan approval or ask questions — write anything bigger as a plan in your work folder for ${owner()} to approve later. Put the one-line summary first in your final reply (hos pushes it).`;
 }
 
 function rowProblem(raw: unknown): string | null {

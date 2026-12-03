@@ -84,16 +84,16 @@ export class Push {
       return this.notification('approval', event.approvalId, event.chatId, event.topicId, event.actionClass ?? 'unclassified');
     }
     if (event.type !== 'inbox.added' || !pushes(event.item.kind, event.item.title)) return null;
-    if (event.item.kind === 'completion' && event.item.title !== SCHEDULED_RUN_FINISHED) return this.finished(event.item);
+    if (event.item.kind === 'completion') return this.finished(event.item, event.item.title === SCHEDULED_RUN_FINISHED);
     if (event.item.kind === 'keeper') {
       return { title: TITLES.keeper, body: event.item.title, url: HOME_URL, tag: event.item.id };
     }
     return this.notification(event.item.kind, event.item.id, event.item.chatId, event.item.topicId);
   }
 
-  private finished(item: InboxItem): PushNotification | null {
+  private finished(item: InboxItem, scheduled: boolean): PushNotification | null {
     const chat = item.chatId ? this.store.getChat(item.chatId) : undefined;
-    if (!chat?.notify) return null;
+    if (!chat || (!chat.notify && !scheduled)) return null;
     const topic = this.store.getTopic(chat.topicId);
     const label = chat.title ?? `${topic?.title ?? 'topic'} · Chat ${this.store.chatsInTopic(chat.topicId).findIndex((c) => c.id === chat.id) + 1}`;
     const line = item.detail.split('\n').find((l) => l.trim()) ?? TITLES.completion;
