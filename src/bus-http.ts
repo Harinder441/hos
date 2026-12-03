@@ -354,6 +354,14 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     () => reply('tasks', {}, () => hos.tasksForChat(chatId)),
   );
   server.registerTool(
+    'page_notes',
+    {
+      description: `Comments and feedback ${owner()} leaves on hos pages (HTML files opened in hos) land here, sent or not; when ${owner()} says "check the comments", call this. With no page: the pages in your topic that have notes or answers, with sent and unsent counts. With a page id or file path: that page's notes (ref, kind, text, the quote a comment is anchored to, sent or not) and ${owner()}'s answers to the page's questions. Read-only: it never marks anything sent.`,
+      inputSchema: { page: z.string().min(1).max(500).optional().describe('a page id (p…) or the page file path, absolute or relative to the brain') },
+    },
+    ({ page }) => reply('page_notes', page ? { page } : {}, () => ({ outcome: 'ok', text: hos.pages.notesFor(hos.chatTopic(chatId).id, page) })),
+  );
+  server.registerTool(
     'lock',
     {
       description:

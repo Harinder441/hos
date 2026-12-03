@@ -179,6 +179,39 @@ export class Pages {
     return this.view(page.id);
   }
 
+  notesFor(topicId: string, which?: string): string {
+    const pages = this.store.topicPages(topicId);
+    const answered = (page: Page) => Object.entries(page.asks).filter(([, a]) => a.value !== undefined);
+    if (!which) {
+      const lines = pages.flatMap((page) => {
+        const notes = this.store.pageNotes(page.id);
+        const answers = answered(page);
+        if (!notes.length && !answers.length) return [];
+        const count = (n: number, unsent: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'} (${unsent} unsent)`;
+        const parts = [
+          ...(notes.length ? [count(notes.length, notes.filter((n) => n.sentAt === null).length, 'note')] : []),
+          ...(answers.length ? [count(answers.length, answers.filter(([, a]) => a.sentAt === undefined).length, 'answer')] : []),
+        ];
+        return [`- ${page.id} · ${this.shown(page.file)} · ${parts.join(' · ')}`];
+      });
+      return lines.length ? lines.join('\n') : 'No comments, feedback or answers on pages in your topic.';
+    }
+    const exact = pages.find((p) => p.id === which);
+    const found = exact ? [exact] : pages.filter((p) => p.file === which || this.shown(p.file) === which || p.file.endsWith(sep + which));
+    if (!found.length) throw new HosError(404, `no page ${which} in your topic; call page_notes with no page to list them`);
+    if (found.length > 1) throw new HosError(409, `${which} matches ${found.length} pages: ${found.map((p) => `${p.id} (${this.shown(p.file)})`).join(', ')}; pass a page id`);
+    const page = found[0]!;
+    const sent = (to: string | null | undefined, at: number | null | undefined) => (at == null ? 'unsent' : to ? `sent to chat ${to.slice(0, 8)}` : 'sent');
+    const notes = this.store.pageNotes(page.id).map((n) => `- ${n.ref} · ${n.kind}${n.anchor ? ` on "${oneLine(n.anchor.quote, 200)}"` : ''}: ${n.text} · ${sent(n.sentTo, n.sentAt)}`);
+    const answers = answered(page).map(([id, a]) => `- ${id} "${oneLine(a.q, 120)}": ${a.value} · ${a.sentAt === undefined ? 'unsent' : 'sent'}`);
+    const from = page.chatId ? `, opened from chat ${page.chatId.slice(0, 8)}` : '';
+    return [
+      `${this.shown(page.file)} (page ${page.id}${from}, sent ${page.sends} time${page.sends === 1 ? '' : 's'})`,
+      ...(notes.length ? [`Notes (${owner()}'s words):`, ...notes] : ['No notes.']),
+      ...(answers.length ? ['Answers:', ...answers] : []),
+    ].join('\n');
+  }
+
   private followed(page: Page): Chat | null {
     const chat = page.followChatId ? this.store.getChat(page.followChatId) : undefined;
     if (!chat) return null;

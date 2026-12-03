@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import type { HosEvent } from '../src/api/types.js';
+import { callBus } from '../src/fakes/bus-client.js';
 import { cleanupAll, collect, startTestDaemon, tempDir, tempGitRepo } from './harness.js';
 import { newTopic } from './topics.js';
 
@@ -168,4 +169,45 @@ test('a page opened outside a topic keeps notes but has no chat to send to', asy
   const { page } = await open({});
   await hos.client.addPageNote(page.id, { kind: 'feedback', text: 'note' });
   await expect(hos.client.sendPage(page.id)).rejects.toThrow(/not opened from a topic/);
+});
+
+test('page_notes lets a chat in the page’s topic read its comments, sent or not, without sending them; a chat in another topic sees none', async () => {
+  const { hos, stream, chat, open } = await world();
+  const { page } = await open();
+  const busOf = (id: string) => hos.agentRuntime.started.filter((spec) => spec.chatId === id).at(-1)?.bus;
+  const call = (id: string, args: Record<string, unknown> = {}) => callBus(busOf(id), 'page_notes', args);
+
+  expect((await call(chat.id)).output).toBe('No comments, feedback or answers on pages in your topic.');
+  await hos.client.addPageNote(page.id, { kind: 'comment', text: 'why beside the queue?', anchor: { quote: 'sits beside the queue', prefix: '', suffix: '' } });
+  await hos.client.addPageNote(page.id, { kind: 'feedback', text: 'clear page' });
+  await hos.client.pageAsk(page.id, { id: 'D1', q: 'Which store?', options: ['redis', 'postgres'] });
+  await hos.client.pageAnswer(page.id, { id: 'D1', value: 'redis', via: 'shell' });
+
+  const list = await call(chat.id);
+  expect(list.isError).toBe(false);
+  expect(list.output).toBe(`- ${page.id} · work/notes/page.html · 2 notes (2 unsent) · 1 answer (1 unsent)`);
+
+  const one = await call(chat.id, { page: 'work/notes/page.html' });
+  expect(one.output.split('\n')).toEqual([
+    `work/notes/page.html (page ${page.id}, opened from chat ${chat.id.slice(0, 8)}, sent 0 times)`,
+    "Notes (the user's words):",
+    '- N1 · comment on "sits beside the queue": why beside the queue? · unsent',
+    '- N2 · feedback: clear page · unsent',
+    'Answers:',
+    '- D1 "Which store?": redis · unsent',
+  ]);
+  expect((await call(chat.id, { page: page.id })).output).toBe(one.output);
+  expect((await hos.client.page(page.id)).notes.every((n) => n.sentAt === null)).toBe(true);
+
+  const sent = await hos.client.sendPage(page.id);
+  expect((await call(chat.id, { page: 'page.html' })).output).toContain(`- N2 · feedback: clear page · sent to chat ${sent.chatId.slice(0, 8)}`);
+
+  const project = await hos.client.createProject(await tempGitRepo());
+  const elsewhere = await newTopic(hos.client, project.id, 'Elsewhere');
+  const stranger = await hos.client.addTopicChat(elsewhere.id, { profile: 'generic' });
+  await stream.until((es) => es.some((e) => e.type === 'context.loaded' && e.chatId === stranger.id));
+  expect((await call(stranger.id)).output).toBe('No comments, feedback or answers on pages in your topic.');
+  const refused = await call(stranger.id, { page: page.id });
+  expect(refused.isError).toBe(true);
+  expect(refused.output).toMatch(/no page .* in your topic/);
 });

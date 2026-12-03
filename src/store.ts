@@ -2068,6 +2068,10 @@ export class Store {
     return row && toPage(row);
   }
 
+  topicPages(topicId: string): Page[] {
+    return (this.db.prepare('SELECT * FROM pages WHERE topic_id = ? ORDER BY updated_at DESC, rowid DESC').all(topicId) as PageRow[]).map(toPage);
+  }
+
   pageStorage(pageId: string): Array<{ key: string; value: string }> {
     return this.db.prepare('SELECT key, value FROM page_storage WHERE page_id = ? ORDER BY key').all(pageId) as Array<{ key: string; value: string }>;
   }
