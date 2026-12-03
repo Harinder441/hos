@@ -2947,8 +2947,8 @@ export class Hos {
 
   private async isPingPong(sender: Chat, target: Chat): Promise<boolean> {
     const topic = this.store.getTopic(sender.topicId)!;
-    const tree = await snapshotTree(this.place(topic).path).catch(() => '');
-    const mark = `${this.store.progressMark(topic.id)}:${tree}:${await this.scratchMark(topic)}`;
+    const trees = await Promise.all([...new Set([this.place(topic).path, this.chatCwd(sender), this.chatCwd(target)])].map((path) => snapshotTree(path).catch(() => '')));
+    const mark = `${this.store.progressMark(topic.id)}:${trees.join(':')}:${await this.scratchMark(topic)}`;
     const key = [sender.id, target.id].sort().join(':');
     const previous = this.pairs.get(key);
     const count = previous?.mark === mark ? previous.count + (previous.last === sender.id ? 0 : 1) : 1;
