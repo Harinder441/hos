@@ -491,7 +491,16 @@ const V1_WORKSPACE_COLUMNS: Array<[column: string, definition: string]> = [
 
 const TOPIC_TABLES = ['chats', 'spawns', 'locks', 'tasks', 'ledger', 'kill_switches', 'approvals'];
 
-const SCHEMA_VERSION = createHash('sha256').update(SCHEMA).update(JSON.stringify(ADDED_COLUMNS)).digest().readUInt32BE(0) & 0x7fffffff;
+// After ADDED_COLUMNS and the table rebuilds, which would drop or lack these columns.
+const INDEXES = `
+CREATE INDEX IF NOT EXISTS chats_topic ON chats(topic_id, created_at);
+CREATE INDEX IF NOT EXISTS chats_lineage ON chats(COALESCE(lineage_id, id), generation);
+CREATE INDEX IF NOT EXISTS chats_parent ON chats(parent_id, created_at);
+CREATE INDEX IF NOT EXISTS inbox_chat ON inbox(chat_id, created_at);
+CREATE INDEX IF NOT EXISTS topic_workspaces_workspace ON topic_workspaces(workspace_id);
+`;
+
+const SCHEMA_VERSION = createHash('sha256').update(SCHEMA).update(JSON.stringify(ADDED_COLUMNS)).update(INDEXES).digest().readUInt32BE(0) & 0x7fffffff;
 const BACKUPS_KEPT = 14;
 
 export type BackupLabel = 'upgrade' | 'daily' | 'battery';
@@ -709,6 +718,7 @@ export class Store {
     this.allowRowsWithoutChat('approvals');
     this.allowRowsWithoutChat('inbox');
     if (fromV1) this.migrateV1Workspaces();
+    this.db.exec(INDEXES);
     this.db.pragma(`user_version = ${SCHEMA_VERSION}`);
   }
 

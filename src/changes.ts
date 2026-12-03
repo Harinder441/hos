@@ -26,10 +26,12 @@ export interface ChangesDeps {
   clock: Clock;
   brainDir: string | undefined;
   ghBin: string;
+  gitChanged: (workspaceId: string) => void;
 }
 
 export class Changes {
   private readonly prs = new Map<string, { at: number; pr: number | null }>();
+  private readonly prLookups = new Set<string>();
 
   constructor(private readonly deps: ChangesDeps) {}
 
@@ -101,7 +103,7 @@ export class Changes {
     } else if (status.upstream) {
       from = (await mergeBase(path, 'HEAD', '@{upstream}')) ?? head;
     }
-    const pr = status.upstream && branch ? await this.openPr(path, branch) : null;
+    const pr = status.upstream && branch ? this.openPr(workspace, branch) : null;
     return { git: { dirty: status.dirty, ahead, behind: status.upstream ? (status.behind ?? 0) : 0, upstream: status.upstream, pr }, from, against: base };
   }
 
@@ -124,14 +126,21 @@ export class Changes {
     return this.deps.store.touchedFiles(topic.id, workspace.id).map((row) => ({ path: row.path, inDiff: inDiff.has(row.path) }));
   }
 
-  private async openPr(path: string, branch: string): Promise<number | null> {
-    const key = `${path}\u0000${branch}`;
+  // gh is a network call, so the panel answers from the cache and a changed PR refetches it through workspace.git.
+  private openPr(workspace: Workspace, branch: string): number | null {
+    const key = `${workspace.path}\u0000${branch}`;
     const known = this.prs.get(key);
-    const now = this.deps.clock.now();
-    if (known && now - known.at < PR_CACHE_MS) return known.pr;
-    const pr = await openPullRequestNumber(path, branch, this.deps.ghBin);
-    this.prs.set(key, { at: now, pr });
-    return pr;
+    const shown = known?.pr ?? null;
+    if ((!known || this.deps.clock.now() - known.at >= PR_CACHE_MS) && !this.prLookups.has(key)) {
+      this.prLookups.add(key);
+      void openPullRequestNumber(workspace.path, branch, this.deps.ghBin)
+        .then((pr) => {
+          this.prs.set(key, { at: this.deps.clock.now(), pr });
+          if (pr !== shown) this.deps.gitChanged(workspace.id);
+        })
+        .finally(() => this.prLookups.delete(key));
+    }
+    return shown;
   }
 
   private scriptActions(workspace: Workspace): { actions: PanelAction[]; errors: string[] } {

@@ -173,7 +173,7 @@ import { ATTACHMENT_MAX_BYTES, attachmentName, attachmentsDir, saveAttachment, u
 import { sessionName, type Tmux } from './tmux.js';
 import { UiFold } from './snapshot.js';
 import { CODE_VIEW_BASE_PATH, codeViewPrDir } from './code-view-bridge.js';
-import { applyEvents, initialState, type Snapshot, type TimelineItem } from './api/state.js';
+import { foldChatTimeline, type Snapshot, type TimelineItem } from './api/state.js';
 import { WorkspaceLifecycle } from './workspaces.js';
 import { sameHost, sameSchedule, SCHEDULED_RUN_FINISHED, Schedules, type ScheduleRow } from './schedules.js';
 
@@ -526,7 +526,7 @@ export class Hos {
       createTerminal: (path, topicId) => this.createTerminal(path, topicId),
       previewUrl: options.previewUrl ?? (async () => null),
     });
-    this.changes = new Changes({ store, clock, brainDir: options.brainDir, ghBin: options.ghBin });
+    this.changes = new Changes({ store, clock, brainDir: options.brainDir, ghBin: options.ghBin, gitChanged: (workspaceId) => this.gitChanged(workspaceId) });
     this.prReviews = new PrReviews({
       store,
       clock,
@@ -2268,7 +2268,7 @@ export class Hos {
 
   chatTimeline(chatId: string): TimelineItem[] {
     if (!this.store.getChat(chatId)) throw new HosError(404, `no chat ${chatId}`);
-    return applyEvents(initialState, this.store.chatEvents(chatId)).timeline[chatId] ?? [];
+    return foldChatTimeline(this.store.chatEvents(chatId), chatId);
   }
 
   topicHistory(): TopicHistoryFact[] {

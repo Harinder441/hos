@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import type { Chat, Topic } from '../src/api/types.js';
 import { chatHeads, topicRow, topicRows, topicTabs } from '../web/src/model/topics.js';
-import { initialState, lineageChats, type State, type TimelineItem } from '../web/src/state.js';
+import { initialState, lineageChats, openInbox, type State, type TimelineItem } from '../web/src/state.js';
 
 vi.mock('../web/src/lib.js', () => ({ client: {} }));
 
@@ -54,4 +54,18 @@ test('the sidebar rows, chat tabs and link targets of a large hos stay quick to 
     chatHeads(next);
   }
   expect(performance.now() - started).toBeLessThan(1500);
+});
+
+test('the open approvals of a large hos are worked out once per change, not on every render', () => {
+  const chats = Array.from({ length: 1200 }, (_, i) => chat(`c${i}`, `t${i % 30}`));
+  const ask = (id: string, decided: boolean): TimelineItem => ({ kind: 'approval', id, tool: 'Bash', input: 'ls', actionClass: null, reason: 'asks', createdAt: 1, ...(decided ? { decision: 'approve' as const } : {}) });
+  const timeline = Object.fromEntries(chats.map((c, i) => [c.id, [...Array.from({ length: 200 }, (_, j) => said(`${c.id}-${j}`, j)), ask(`${c.id}-ask`, i % 100 !== 0)]]));
+  const state = build([], chats, timeline);
+  const first = openInbox(state);
+  expect(first.map((item) => item.id)).toEqual(Array.from({ length: 12 }, (_, i) => `c${i * 100}-ask`));
+  const started = performance.now();
+  for (let render = 0; render < 200; render++) expect(openInbox({ ...state, lastSeq: render })).toBe(first);
+  expect(performance.now() - started).toBeLessThan(50);
+  const decided = { ...state, timeline: { ...timeline, c0: timeline.c0!.map((item) => (item.kind === 'approval' ? { ...item, decision: 'approve' as const } : item)) } };
+  expect(openInbox(decided)).toHaveLength(11);
 });
