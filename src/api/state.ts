@@ -134,6 +134,151 @@ export function applyEvents(state: State, events: readonly HosEvent[]): State {
 
 export function applyEvent(state: State, event: HosEvent): State {
   if (event.seq <= state.lastSeq) return state;
+  const next = applyToRest(state, event);
+  const entry = timelineEntry(state, event, (chatId, id) => find(state, chatId, id));
+  return entry ? upsert(next, entry.chatId, entry.item) : next;
+}
+
+// Same timeline as applyEvents(initialState, events).timeline[chatId], in time linear in the events.
+export function foldChatTimeline(events: readonly HosEvent[], chatId: string): TimelineItem[] {
+  const lists = new Map<string, { items: TimelineItem[]; at: Map<string, number> }>();
+  const listFor = (id: string) => {
+    let list = lists.get(id);
+    if (!list) lists.set(id, (list = { items: [], at: new Map() }));
+    return list;
+  };
+  let state = initialState;
+  for (const event of events) {
+    if (event.seq <= state.lastSeq) continue;
+    const entry = timelineEntry(state, event, (id, itemId) => {
+      const list = lists.get(id);
+      const index = list?.at.get(itemId);
+      return index === undefined ? undefined : list!.items[index];
+    });
+    state = applyToRest(state, event);
+    if (!entry) continue;
+    const list = listFor(entry.chatId);
+    const index = list.at.get(entry.item.id);
+    if (index === undefined) {
+      list.at.set(entry.item.id, list.items.length);
+      list.items.push(entry.item);
+    } else list.items[index] = entry.item;
+  }
+  return lists.get(chatId)?.items ?? [];
+}
+
+type Lookup = (chatId: string, id: string) => TimelineItem | undefined;
+
+function timelineEntry(state: State, event: HosEvent, existingItem: Lookup): { chatId: string; item: TimelineItem } | null {
+  const at = (chatId: string, item: TimelineItem) => ({ chatId, item });
+  const noted = (chatId: string, text: string) => at(chatId, { kind: 'lifecycle', id: `lifecycle-${event.seq}`, text });
+  switch (event.type) {
+    case 'chat.error':
+      return at(event.chatId, { kind: 'message', id: `error-${event.seq}`, role: 'error', text: event.message, done: true, at: event.ts });
+    case 'message.user':
+      return at(event.chatId, {
+        kind: 'message',
+        id: event.messageId,
+        role: event.from ?? 'user',
+        text: event.text,
+        done: true,
+        at: event.ts,
+        ...(event.attachments?.length ? { attachments: event.attachments } : {}),
+        ...(event.canvas ? { canvas: event.canvas } : {}),
+      });
+    case 'message.delta': {
+      const existing = existingItem(event.chatId, event.messageId);
+      const text = (existing?.kind === 'message' ? existing.text : '') + event.text;
+      return at(event.chatId, { kind: 'message', id: event.messageId, role: 'assistant', text, done: false, at: event.ts });
+    }
+    case 'message.completed':
+      return at(event.chatId, { kind: 'message', id: event.messageId, role: 'assistant', text: event.text, done: true, at: event.ts });
+    case 'thinking.delta': {
+      const existing = existingItem(event.chatId, event.thinkingId);
+      const text = (existing?.kind === 'thinking' ? existing.text : '') + event.text;
+      return at(event.chatId, { kind: 'thinking', id: event.thinkingId, text, done: false });
+    }
+    case 'thinking.completed':
+      return at(event.chatId, { kind: 'thinking', id: event.thinkingId, text: event.text, done: true });
+    case 'tool.started':
+      return at(event.chatId, {
+        kind: 'tool',
+        id: event.toolUseId,
+        name: event.name,
+        input: event.input,
+        ...(event.parentToolUseId ? { parent: event.parentToolUseId } : {}),
+      });
+    case 'tool.completed': {
+      const existing = existingItem(event.chatId, event.toolUseId);
+      if (existing?.kind !== 'tool') return null;
+      return at(event.chatId, { ...existing, output: event.output, isError: event.isError });
+    }
+    case 'approval.requested':
+      if (event.chatId === null) return null;
+      return at(event.chatId, {
+        kind: 'approval',
+        id: event.approvalId,
+        tool: event.tool,
+        ...(event.title ? { title: event.title } : {}),
+        input: event.input,
+        actionClass: event.actionClass,
+        reason: event.reason,
+        createdAt: event.ts,
+      });
+    case 'approval.resolved': {
+      if (event.chatId === null) return null;
+      const existing = existingItem(event.chatId, event.approvalId);
+      if (existing?.kind !== 'approval') return null;
+      return at(event.chatId, { ...existing, decision: event.decision });
+    }
+    case 'approval.policy':
+      if (event.chatId === null) return null;
+      return at(event.chatId, {
+        kind: 'policy',
+        id: event.approvalId,
+        tool: event.tool,
+        decision: event.decision,
+        reason: event.reason,
+      });
+    case 'bus.call':
+      return at(event.chatId, {
+        kind: 'bus',
+        id: `bus-${event.seq}`,
+        tool: event.tool,
+        outcome: event.outcome,
+        tokens: event.tokens,
+        ...(event.message ? { message: event.message } : {}),
+      });
+    case 'chat.restarted':
+      return noted(event.chatId, 'Restarted by you');
+    case 'context.refresh_failed':
+      return noted(event.chatId, `Context refresh cancelled: ${event.problems.join('; ')}`);
+    case 'context.refreshed':
+      return at(event.chatId, { kind: 'divider', id: `divider-${event.seq}`, text: 'Context refreshed', at: event.ts });
+    case 'handoff.requested':
+      return noted(event.chatId, `Handoff requested · into ${event.dir}`);
+    case 'handoff.rejected':
+      return noted(event.chatId, `Handoff rejected${event.final ? ' again; salvaging' : ''}: ${event.problems.join('; ')}`);
+    case 'handoff.completed': {
+      const { handoff } = event;
+      const how = handoff.kind === 'agent' ? 'written by the chat' : `salvaged by hos (${handoff.reason})`;
+      return noted(event.chatId, `Handed off to generation ${handoff.generation + 1}, ${how} · ${handoff.path}`);
+    }
+    case 'context.compacted':
+      return noted(event.chatId, event.blocked ? 'Native compaction blocked by hos' : 'Native compaction ran');
+    case 'workspace.picked': {
+      if (!event.chatId) return null;
+      const where = `${event.purpose === 'read' ? 'Reading' : 'Working in'} ${event.repo} · ${event.branch ?? state.workspaces[event.workspaceId]?.name ?? 'detached'}`;
+      const setting = event.setup === 'pending' || event.setup === 'running' ? ' · setting up…' : '';
+      return noted(event.chatId, `${where}${setting}${event.rule ? ` · Brain rule: ${event.rule}` : ''}`);
+    }
+    case 'chat.links':
+      return event.chatId && event.note ? noted(event.chatId, event.note) : null;
+  }
+  return null;
+}
+
+function applyToRest(state: State, event: HosEvent): State {
   const next = { ...state, lastSeq: event.seq };
   switch (event.type) {
     case 'project.created':
@@ -163,46 +308,6 @@ export function applyEvent(state: State, event: HosEvent): State {
     case 'chat.state': {
       const chat = state.chats[event.chatId];
       return chat ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, state: event.state } } } : next;
-    }
-    case 'chat.error':
-      return upsert(next, event.chatId, { kind: 'message', id: `error-${event.seq}`, role: 'error', text: event.message, done: true, at: event.ts });
-    case 'message.user':
-      return upsert(next, event.chatId, {
-        kind: 'message',
-        id: event.messageId,
-        role: event.from ?? 'user',
-        text: event.text,
-        done: true,
-        at: event.ts,
-        ...(event.attachments?.length ? { attachments: event.attachments } : {}),
-        ...(event.canvas ? { canvas: event.canvas } : {}),
-      });
-    case 'message.delta': {
-      const existing = find(state, event.chatId, event.messageId);
-      const text = (existing?.kind === 'message' ? existing.text : '') + event.text;
-      return upsert(next, event.chatId, { kind: 'message', id: event.messageId, role: 'assistant', text, done: false, at: event.ts });
-    }
-    case 'message.completed':
-      return upsert(next, event.chatId, { kind: 'message', id: event.messageId, role: 'assistant', text: event.text, done: true, at: event.ts });
-    case 'thinking.delta': {
-      const existing = find(state, event.chatId, event.thinkingId);
-      const text = (existing?.kind === 'thinking' ? existing.text : '') + event.text;
-      return upsert(next, event.chatId, { kind: 'thinking', id: event.thinkingId, text, done: false });
-    }
-    case 'thinking.completed':
-      return upsert(next, event.chatId, { kind: 'thinking', id: event.thinkingId, text: event.text, done: true });
-    case 'tool.started':
-      return upsert(next, event.chatId, {
-        kind: 'tool',
-        id: event.toolUseId,
-        name: event.name,
-        input: event.input,
-        ...(event.parentToolUseId ? { parent: event.parentToolUseId } : {}),
-      });
-    case 'tool.completed': {
-      const existing = find(state, event.chatId, event.toolUseId);
-      if (existing?.kind !== 'tool') return next;
-      return upsert(next, event.chatId, { ...existing, output: event.output, isError: event.isError });
     }
     case 'subagent.started': {
       const subagent: Subagent = {
@@ -257,24 +362,13 @@ export function applyEvent(state: State, event: HosEvent): State {
         };
         return { ...next, inbox: { ...state.inbox, [item.id]: item } };
       }
-      return upsert(next, event.chatId, {
-        kind: 'approval',
-        id: event.approvalId,
-        tool: event.tool,
-        ...(event.title ? { title: event.title } : {}),
-        input: event.input,
-        actionClass: event.actionClass,
-        reason: event.reason,
-        createdAt: event.ts,
-      });
+      return next;
     case 'approval.resolved': {
       if (event.chatId === null) {
         const item = state.inbox[event.approvalId];
         return item ? { ...next, inbox: { ...state.inbox, [item.id]: { ...item, state: 'done' } } } : next;
       }
-      const existing = find(state, event.chatId, event.approvalId);
-      if (existing?.kind !== 'approval') return next;
-      return upsert(next, event.chatId, { ...existing, decision: event.decision });
+      return next;
     }
     case 'chat.takeover':
       return { ...next, terminals: { ...state.terminals, [event.chatId]: event.terminal } };
@@ -282,15 +376,6 @@ export function applyEvent(state: State, event: HosEvent): State {
       const { [event.chatId]: _handedBack, ...terminals } = state.terminals;
       return { ...next, terminals };
     }
-    case 'approval.policy':
-      if (event.chatId === null) return next;
-      return upsert(next, event.chatId, {
-        kind: 'policy',
-        id: event.approvalId,
-        tool: event.tool,
-        decision: event.decision,
-        reason: event.reason,
-      });
     case 'diff.action': {
       const note = { seq: event.seq, action: event.action, state: event.state, detail: event.detail };
       return { ...next, diffActions: { ...state.diffActions, [event.workspaceId]: note } };
@@ -304,19 +389,8 @@ export function applyEvent(state: State, event: HosEvent): State {
     case 'inbox.added':
     case 'inbox.updated':
       return { ...next, inbox: { ...state.inbox, [event.item.id]: event.item } };
-    case 'bus.call':
-      return upsert(next, event.chatId, {
-        kind: 'bus',
-        id: `bus-${event.seq}`,
-        tool: event.tool,
-        outcome: event.outcome,
-        tokens: event.tokens,
-        ...(event.message ? { message: event.message } : {}),
-      });
     case 'servers.updated':
       return { ...next, servers: event.servers };
-    case 'chat.result':
-      return next;
     case 'chat.queued':
       return { ...next, holds: { ...state.holds, [event.chatId]: { priority: event.priority, reason: event.reason } } };
     case 'chat.pending': {
@@ -327,16 +401,11 @@ export function applyEvent(state: State, event: HosEvent): State {
       const chat = state.chats[event.chatId];
       return chat ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, suspended: event.suspended } } } : next;
     }
-    case 'chat.restarted':
-      return note(next, event.chatId, event.seq, 'Restarted by you');
     case 'context.refresh_requested':
       return { ...next, refreshing: { ...state.refreshing, [event.chatId]: true } };
     case 'context.refresh_failed':
-      return note({ ...next, refreshing: without(state.refreshing, event.chatId) }, event.chatId, event.seq, `Context refresh cancelled: ${event.problems.join('; ')}`);
     case 'context.refreshed':
-      return upsert({ ...next, refreshing: without(state.refreshing, event.chatId) }, event.chatId, { kind: 'divider', id: `divider-${event.seq}`, text: 'Context refreshed', at: event.ts });
-    case 'tokens.used':
-      return next;
+      return { ...next, refreshing: without(state.refreshing, event.chatId) };
     case 'lock.acquired':
       return { ...next, locks: { ...state.locks, [event.lock.id]: event.lock } };
     case 'lock.released': {
@@ -345,27 +414,10 @@ export function applyEvent(state: State, event: HosEvent): State {
     }
     case 'task.updated':
       return { ...next, tasks: { ...state.tasks, [`${event.task.topicId}:${event.task.ref}`]: event.task } };
-    case 'handoff.requested':
-      return note(next, event.chatId, event.seq, `Handoff requested · into ${event.dir}`);
-    case 'handoff.rejected':
-      return note(next, event.chatId, event.seq, `Handoff rejected${event.final ? ' again; salvaging' : ''}: ${event.problems.join('; ')}`);
-    case 'handoff.completed': {
-      const { handoff } = event;
-      const how = handoff.kind === 'agent' ? 'written by the chat' : `salvaged by hos (${handoff.reason})`;
-      return note(next, event.chatId, event.seq, `Handed off to generation ${handoff.generation + 1}, ${how} · ${handoff.path}`);
-    }
-    case 'context.compacted':
-      return note(next, event.chatId, event.seq, event.blocked ? 'Native compaction blocked by hos' : 'Native compaction ran');
     case 'workspace.deleted': {
       const workspaces = { ...state.workspaces };
       delete workspaces[event.workspaceId];
       return { ...next, workspaces };
-    }
-    case 'workspace.picked': {
-      if (!event.chatId) return next;
-      const where = `${event.purpose === 'read' ? 'Reading' : 'Working in'} ${event.repo} · ${event.branch ?? state.workspaces[event.workspaceId]?.name ?? 'detached'}`;
-      const setting = event.setup === 'pending' || event.setup === 'running' ? ' · setting up…' : '';
-      return note(next, event.chatId, event.seq, `${where}${setting}${event.rule ? ` · Brain rule: ${event.rule}` : ''}`);
     }
     case 'workspace.git':
       return { ...next, workspaceGitSeq: { ...state.workspaceGitSeq, [event.workspaceId]: event.seq } };
@@ -395,10 +447,8 @@ export function applyEvent(state: State, event: HosEvent): State {
       const topic = state.topics[event.topicId];
       return topic ? { ...next, topics: { ...state.topics, [topic.id]: { ...topic, tabOrder: event.order } } } : next;
     }
-    case 'chat.links': {
-      const linked = { ...next, links: { ...state.links, [event.lineageId]: event.links } };
-      return event.chatId && event.note ? note(linked, event.chatId, event.seq, event.note) : linked;
-    }
+    case 'chat.links':
+      return { ...next, links: { ...state.links, [event.lineageId]: event.links } };
     case 'context.usage':
       return { ...next, context: { ...state.context, [event.chatId]: { ...state.context[event.chatId], tokens: event.tokens, handoff: event.limits.handoff } } };
     case 'context.breakdown': {
@@ -412,10 +462,6 @@ export function applyEvent(state: State, event: HosEvent): State {
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _gone, ...rest } = record;
   return rest;
-}
-
-function note(state: State, chatId: string, seq: number, text: string): State {
-  return upsert(state, chatId, { kind: 'lifecycle', id: `lifecycle-${seq}`, text });
 }
 
 export function lineageHeads(state: State, topicId: string): Chat[] {
@@ -439,7 +485,17 @@ export function lineageChats(state: State, chat: Chat): Chat[] {
   return index.get(chat.lineageId) ?? [];
 }
 
+const openInboxes = new WeakMap<State['timeline'], { inbox: State['inbox']; open: InboxItem[] }>();
+
 export function openInbox(state: State): InboxItem[] {
+  const known = openInboxes.get(state.timeline);
+  if (known?.inbox === state.inbox) return known.open;
+  const open = findOpenInbox(state);
+  openInboxes.set(state.timeline, { inbox: state.inbox, open });
+  return open;
+}
+
+function findOpenInbox(state: State): InboxItem[] {
   const approvals = Object.entries(state.timeline).flatMap(([chatId, items]) =>
     items.flatMap((item): InboxItem[] =>
       item.kind === 'approval' && !item.decision
