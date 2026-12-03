@@ -3630,6 +3630,18 @@ export class Hos {
       const share = Math.round(profile.handoffAt * 100);
       this.queueHandoff(chatId, { kind: 'write', reason: `The ${profile.id} profile refreshes at ${share}% of the ${kilo(limits.handoff)} handoff line`, auto: true });
     }
+    if (tokens >= CONTEXT_NOTICE_SHARE * limits.handoff) this.noticeLeads(chatId, tokens, limits.handoff);
+  }
+
+  private noticeLeads(chatId: string, tokens: number, limit: number): void {
+    if (this.store.meta(CONTEXT_NOTICE_META + chatId)) return;
+    const chat = this.store.getChat(chatId)!;
+    const leads = this.store.chatsInTopic(chat.topicId).filter((c) => c.profile === 'lead' && c.id !== chatId && isLive(c.state));
+    if (!leads.length) return;
+    this.store.setMeta(CONTEXT_NOTICE_META + chatId, String(tokens));
+    const title = chat.title ? ` "${firstLine(chat.title, NOTICE_CHARS)}"` : '';
+    const text = `chat ${chatId.slice(0, 8)}${title} (${chat.profile ?? chat.role}) is at ${kilo(tokens)} of the ${kilo(limit)} context limit`;
+    for (const lead of leads) this.notify(lead.id, text, chatId);
   }
 
   private quietBlocker(chatId: string): string | null {
@@ -5526,6 +5538,8 @@ const NOTICE_INTERVAL_MS = MINUTE;
 const POLICY_POLL_MS = 1_000;
 const NOTICES_PER_TURN = 5;
 const NOTICE_CHARS = 120;
+const CONTEXT_NOTICE_SHARE = 0.95;
+const CONTEXT_NOTICE_META = 'context.notice.';
 const HISTORY_PAGE = 2_000;
 const HISTORY_PAGE_TIMEOUT_MS = 60_000;
 const RELAYED = /^(chat\.(created|state|error|titled|result|queued|restarted|pick)|(message|thinking|tool|subagent|context|approval|handoff)\..+|inbox\.(added|updated)|card\.updated|bus\.call)$/;
