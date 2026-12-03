@@ -70,7 +70,7 @@ function run(cmd, a, env) {
 if (flag('--full')) {
   run('npx', ['tsc', '--noEmit']);
   run('node', ['scripts/check-hover-text.mjs']);
-  run('npx', ['vitest', 'run']);
+  const unit = run('npx', ['vitest', 'run'], {});
   run('npm', ['run', 'build']);
   const json = 'test-results/full-suite.json';
   const status = run('npx', ['playwright', 'test', '--retries=1', '--reporter=list,json'], { PLAYWRIGHT_JSON_OUTPUT_FILE: json });
@@ -81,7 +81,8 @@ if (flag('--full')) {
   };
   if (existsSync(json)) JSON.parse(readFileSync(json, 'utf8')).suites.forEach(walk);
   console.log(flaky.length ? `\nPassed only on retry (file each as a snag):\n${flaky.join('\n')}` : '\nNo test needed a retry.');
-  process.exit(status ?? 1);
+  if (unit !== 0) console.log('\nUnit tests failed (see above); e2e still ran.');
+  process.exit(unit !== 0 ? unit ?? 1 : status ?? 1);
 }
 
 const e2e = flag('--e2e');
