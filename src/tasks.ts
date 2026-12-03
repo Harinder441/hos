@@ -94,8 +94,10 @@ export class Tasks {
 
   complete(topicId: string, by: Actor, ref: string, evidence: string | undefined, met: number[] = []): BusReply {
     const tasks = this.store.tasks(topicId);
-    const task = tasks.find((t) => t.ref === taskRef(ref));
-    if (!task) return { outcome: 'refused', text: `There is no task ${ref} in your topic.` };
+    const found = tasks.find((t) => t.ref === taskRef(ref));
+    if (!found) return { outcome: 'refused', text: `There is no task ${ref} in your topic.` };
+    const claiming = by && found.state === 'open' && !this.blockers(found, tasks).length;
+    const task: Task = claiming ? { ...found, state: 'claimed', claimedBy: by.id, claimedAt: this.clock.now(), flagged: false } : found;
     if (task.state === 'done') return { outcome: 'refused', text: `${task.ref} is already done.` };
     if (task.state !== 'claimed' && task.state !== 'review') return { outcome: 'refused', text: `${task.ref} is ${stateLabel(task.state)}; only a claimed or review task can be done.` };
     const takeover = by && task.claimedBy !== by.id && this.canTakeOver(task, by);
@@ -112,13 +114,13 @@ export class Tasks {
         ...(unmet.length ? [`criteria not met: ${unmet.join('; ')} (pass met with their numbers once they are)`] : []),
         ...(!given || given.length < MIN_EVIDENCE ? ['evidence: a commit sha, a test run or a file path'] : []),
       ];
-      if (by) this.save(task, { ...task, criteria });
+      if (by) this.save(found, { ...task, criteria });
       return { outcome: 'refused', text: `${task.ref} is not done yet. Missing ${missing.join(' and ')}.` };
     }
     const proof = takeover ? `${given} · closed for ${this.chatName(task.claimedBy)}` : given;
     const now = this.clock.now();
     const done: Task = { ...task, criteria, evidence: proof, state: 'done', doneAt: now, closedByChat: by?.id ?? null, question: null };
-    this.save(task, done);
+    this.save(found, done);
     const after = tasks.map((t) => (t.ref === done.ref ? done : t));
     const ready = after.filter((t) => t.state === 'open' && t.dependsOn.includes(done.ref) && !this.blockers(t, after).length).map((t) => t.ref);
     if (task.createdByChat && task.createdByChat !== by?.id) {
@@ -265,7 +267,7 @@ export class Tasks {
   private blockers(task: Task, tasks: Task[]): string[] {
     return task.dependsOn.flatMap((ref) => {
       const dep = tasks.find((t) => t.ref === ref);
-      if (!dep || dep.state === 'done' || dep.state === 'dropped') return [];
+      if (!dep || dep.state === 'done' || dep.state === 'dropped' || dep.state === 'review') return [];
       return [`${ref} (${dep.state === 'claimed' ? `claimed by chat ${dep.claimedBy!.slice(0, 8)}` : dep.state})`];
     });
   }

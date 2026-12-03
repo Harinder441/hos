@@ -59,6 +59,27 @@ test('a main chat keeps a task list with dependencies; workers claim ready tasks
   ]);
 });
 
+test('a dependency in review no longer blocks a claim, and task_complete on an open unblocked task claims and closes it in one call', async () => {
+  const { hos, workspace, lead, a, b } = await setup();
+  await bus(hos, lead.id, 'task_create', { title: 'Ship the API' });
+  await bus(hos, lead.id, 'task_create', { title: 'Wire the UI', depends_on: ['T1'] });
+  await bus(hos, lead.id, 'task_create', { title: 'Write the docs' });
+  await bus(hos, lead.id, 'task_create', { title: 'Publish the docs', depends_on: ['T3'] });
+  await bus(hos, a.id, 'task_claim', { task: 'T1' });
+  await bus(hos, a.id, 'task_update', { task: 'T1', state: 'review' });
+
+  const claimed = await bus(hos, b.id, 'task_claim', { task: 'T2' });
+  const blocked = await bus(hos, a.id, 'task_complete', { task: 'T4', evidence: 'commit 1a2b3c4' });
+  const closed = await bus(hos, a.id, 'task_complete', { task: 'T3', evidence: 'commit 1a2b3c4' });
+
+  expect(claimed).toMatchObject({ isError: false, output: expect.stringContaining('Claimed T2') });
+  expect(blocked).toMatchObject({ isError: true, output: expect.stringContaining('only a claimed or review task') });
+  expect(closed).toMatchObject({ isError: false, output: expect.stringContaining('T3 is done. Now ready: T4.') });
+  const tasks = await hos.client.listTasks(workspace.id);
+  expect(tasks.find((t) => t.ref === 'T2')).toMatchObject({ state: 'claimed', claimedBy: b.id });
+  expect(tasks.find((t) => t.ref === 'T3')).toMatchObject({ state: 'done', claimedBy: a.id, closedByChat: a.id });
+});
+
 test('a main chat takes over or closes tasks held by a paused chat, but not while the holder is alive, and a worker never can', async () => {
   const { hos, workspace, lead, a, b } = await setup();
   for (const title of ['Ship the API', 'Write the docs', 'Run the migration']) await bus(hos, lead.id, 'task_create', { title });

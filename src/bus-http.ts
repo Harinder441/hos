@@ -320,7 +320,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     'task_complete',
     {
       description:
-        'Mark a task you hold as done. Refused until every criterion is met (pass their numbers in met) and evidence names a commit sha, a test run or a file path; tasks waiting on it become claimable. You may also close a task whose holder is done, failed, killed or archived (a main chat: also paused); the evidence then records whose task it closed.',
+        'Mark a task you hold, or an open one nothing blocks, as done. Refused until every criterion is met (pass their numbers in met) and evidence names a commit sha, a test run or a file path; tasks waiting on it become claimable. You may also close a task whose holder is done, failed, killed or archived (a main chat: also paused); the evidence then records whose task it closed.',
       inputSchema: {
         task: z.string(),
         evidence: z.string().max(500).optional(),
