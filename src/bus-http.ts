@@ -164,7 +164,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
         own_worktree: z
           .boolean()
           .default(false)
-          .describe('main or worker only: give it its own sub-worktree that merges back after review; only when the work cannot be split by files (the same files, a branch switch, installs that would break the other workers)'),
+          .describe("main or worker only: give it its own sub-worktree that merges back after review; only when the work cannot be split by files (the same files, a branch switch, installs that would break the other workers); only in your topic's first workspace (for another workspace, tell the child to make its own worktree)"),
         return_contract: z
           .object({
             artifact: z.string().optional(),
