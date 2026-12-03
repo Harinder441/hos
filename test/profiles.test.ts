@@ -170,6 +170,27 @@ test("a spawned chat takes its own profile's defaults unless the spawn names a m
   expect([generic.agent, generic.model, generic.effort]).toEqual(['scripted', 'claude-opus-5-5', 'high']);
 });
 
+test("a spawned chat of a work_dir profile is told it may edit only inside its work folder and the topic's .context folder, not the whole brain", async () => {
+  const brain = await brainWithProfiles();
+  await profile(brain.brainDir, 'tester', 'description: runs test sheets\nwrite_scope: work_dir');
+  const { hos, chat, events } = await startChat('generic', brain);
+  const topic = (await hos.client.snapshot()).state.topics[chat.topicId]!;
+  const bus = hos.agentRuntime.started.filter((s) => s.chatId === chat.id).at(-1)!.bus;
+  const header = async (id: string, extra: Record<string, unknown>) => {
+    const { output } = await callBus(bus, 'spawn', { role: 'worker', intent: `child ${id}`, prompt: 'go', client_request_id: id, ...extra });
+    const childId = /chat ([0-9a-f-]{36})/.exec(output)![1]!;
+    const es = await events.until((all) => all.some((e) => e.type === 'message.user' && e.chatId === childId));
+    return (es.find((e) => e.type === 'message.user' && e.chatId === childId) as { text: string }).text;
+  };
+
+  const tester = await header('tester', { profile: 'tester' });
+  const engineer = await header('engineer', { profile: 'engineer' });
+
+  expect(tester).toContain(`You may edit only inside ${join(brain.brainDir, topic.workDir!)} and ${join(brain.brainDir, '.context', 'topics', topic.statusTopic)};`);
+  expect(tester).not.toContain('any file in the brain');
+  expect(engineer).toContain("You may edit any file in the brain and the topic's workspaces;");
+});
+
 test("a spawned chat with no model from its spawn, the governor or its profile runs on the brain's models.default and effort", async () => {
   const brain = await brainWithProfiles();
   await mkdir(join(brain.brainDir, 'hos'), { recursive: true });

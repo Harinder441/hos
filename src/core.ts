@@ -1800,7 +1800,11 @@ export class Hos {
             ]),
       `Intent: ${chat.intent}`,
       writes
-        ? `Locked for you: ${chat.ownedFiles.length ? chat.ownedFiles.join(', ') : 'nothing'}. You may edit any file in the brain and the topic's workspaces; your parent's prompt says which part is yours.`
+        ? `Locked for you: ${chat.ownedFiles.length ? chat.ownedFiles.join(', ') : 'nothing'}. ${
+            profileFor(this.profiles(), chat.profile).profile.writeScope === 'work_dir'
+              ? `You may edit only inside ${this.workDirRoots(chat).join(' and ') || 'no folder'}`
+              : "You may edit any file in the brain and the topic's workspaces"
+          }; your parent's prompt says which part is yours.`
         : `Owned files: ${chat.ownedFiles.length ? chat.ownedFiles.join(', ') : 'none (read-only)'}`,
       ...(subBranch
         ? [`Worktree: your own sub-worktree ${chat.worktreePath} on branch ${subBranch}, as your parent asked. Your work merges back into the topic after ${owner()} reviews it.`]
@@ -4360,12 +4364,16 @@ export class Hos {
     if (file === undefined || this.isHandoffFile(chat.id, request.tool, request.input)) return undefined;
     const { profile } = profileFor(this.profiles(), chat.profile);
     if (profile.writeScope !== 'work_dir') return undefined;
+    const roots = this.workDirRoots(chat);
+    if (insideAny(roots, file)) return undefined;
+    return `Refused by hos: ${profile.id} profile: hand edits to an engineer chat. This chat writes only inside ${roots.join(' and ') || 'no folder (its topic has no work folder)'}, and ${file} is outside.`;
+  }
+
+  private workDirRoots(chat: Chat): string[] {
     const topic = this.store.getTopic(chat.topicId)!;
     const { brainDir } = this.options;
     const workDir = this.workDirAbs(topic) ?? (brainDir ? join(brainDir, this.workRoot()) : null);
-    const roots = [workDir, brainDir ? join(brainDir, '.context', 'topics', topic.statusTopic) : null].filter((root): root is string => root !== null);
-    if (insideAny(roots, file)) return undefined;
-    return `Refused by hos: ${profile.id} profile: hand edits to an engineer chat. This chat writes only inside ${roots.join(' and ') || 'no folder (its topic has no work folder)'}, and ${file} is outside.`;
+    return [workDir, brainDir ? join(brainDir, '.context', 'topics', topic.statusTopic) : null].filter((root): root is string => root !== null);
   }
 
   private editTarget(chat: Chat, request: PermissionRequest): string | undefined {
