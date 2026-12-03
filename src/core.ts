@@ -341,6 +341,8 @@ export class Hos {
   private readonly executions = new Map<string, Execution>();
   private readonly runWaiters = new Map<string, Array<(run: ActionRun) => void>>();
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly queuedJobs = new Map<string, Promise<void>>();
+  private readonly refreshPaths = new Set<string>();
   private cancelRefresh?: () => void;
   private cancelNotices?: () => void;
   private cancelSweep?: () => void;
@@ -3064,6 +3066,17 @@ export class Hos {
     return result;
   }
 
+  private exclusiveOnce(key: string, fn: () => Promise<void>): Promise<void> {
+    const waiting = this.queuedJobs.get(key);
+    if (waiting) return waiting;
+    const done = this.exclusive(() => {
+      this.queuedJobs.delete(key);
+      return fn();
+    });
+    this.queuedJobs.set(key, done);
+    return done;
+  }
+
   private ensureProject(path: string, createdBy: Creator, key: string | null, pinned: boolean): Project {
     const existing = this.store.findProjectByPath(path);
     const name = key ?? basename(path);
@@ -3141,8 +3154,11 @@ export class Hos {
   }
 
   private refreshWorktrees(paths: Iterable<string>): Promise<void> {
-    return this.exclusive(async () => {
-      await mapLimit([...new Set(paths)], 4, async (path) => {
+    for (const path of paths) this.refreshPaths.add(path);
+    return this.exclusiveOnce('worktrees', async () => {
+      const batch = [...this.refreshPaths];
+      this.refreshPaths.clear();
+      await mapLimit(batch, 4, async (path) => {
         const previous = this.store.getWorktree(path)?.snapshot;
         if (!previous || !existsSync(path)) return;
         const state = await worktreeStatus(path, previous.branch);
@@ -4127,7 +4143,7 @@ export class Hos {
     }
     this.store.setChatNativeSession(chat.id, session.nativeId);
     this.setState(chat.id, 'idle');
-    if (project) await this.exclusive(() => this.refreshProject(project));
+    if (project) void this.exclusiveOnce(`project:${project.id}`, () => this.refreshProject(project)).catch((error) => console.error('worktree refresh failed', error));
     return { ...chat, state: 'idle' };
   }
 

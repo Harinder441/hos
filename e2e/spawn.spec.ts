@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { signIn } from './access.js';
-import { newTopic, tempGitRepo, topicHash } from './fixtures.js';
+import { api, newTopic, tempGitRepo, topicHash } from './fixtures.js';
 import { expect, test } from './test.js';
 
 async function openTopic(page: Page, name: string) {
@@ -18,8 +18,10 @@ async function send(page: Page, text: string) {
 
 test('a spawned helper gets its own tab after its parent’s and a line in its parent’s thread', async ({ page }, testInfo) => {
   const name = `tree-${testInfo.project.name}`;
-  await openTopic(page, name);
+  const { chatId } = await openTopic(page, name);
   await send(page, 'spawn worker Build the orders API');
+  const replied = async () => (await (await api()).chatTimeline(chatId)).some((i) => i.kind === 'message' && i.role === 'assistant' && i.text.includes('Spawned a worker.'));
+  await expect.poll(replied, { message: 'the parent turn spawns the worker and replies', timeout: 15_000 }).toBe(true);
   const pane = page.getByRole('main');
   await expect(pane.getByText('Spawned a worker.')).toBeVisible();
 
