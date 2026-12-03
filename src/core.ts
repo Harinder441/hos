@@ -97,6 +97,7 @@ import {
   readAreas,
   sectionOf,
   sectionRev,
+  trimTo,
   workFolder,
   type ProgressApplied,
   type ProgressUpdate,
@@ -1366,14 +1367,17 @@ export class Hos {
     return updated;
   }
 
-  async historyAppendForChat(chatId: string, entry: HistoryEntry): Promise<BusReply> {
+  async historyAppendForChat(chatId: string, given: HistoryEntry): Promise<BusReply> {
     const chat = this.requireChat(chatId);
     if (!this.options.brainDir) return { outcome: 'refused', text: 'Refused: hos has no brain, so there is no history to append to.' };
+    const trimmed = given.wrote.length > WROTE_CHARS;
+    const entry = trimmed ? { ...given, wrote: trimTo(given.wrote, WROTE_CHARS) } : given;
     const relayed = this.relayedEntries(chat, entry);
     const written = relayed.length ? relayEntry(entry, relayed) : entry;
     const at = this.clock.now();
-    const reply = await this.writeBrainRecord('history', chat, this.store.getTopic(chat.topicId)!, written);
-    if (reply.outcome !== 'ok') return reply;
+    const saved = await this.writeBrainRecord('history', chat, this.store.getTopic(chat.topicId)!, written);
+    if (saved.outcome !== 'ok') return saved;
+    const reply = trimmed ? { ...saved, text: `${saved.text} wrote trimmed to ${WROTE_CHARS}.` } : saved;
     const logged: LoggedEntry = { chatId, at, title: written.title, paths: historyPaths(written.wrote) };
     this.store.setMeta(HISTORY_META + chatId, JSON.stringify(logged));
     this.bus.cardFromHistory(chatId, entry);
@@ -1422,6 +1426,7 @@ export class Hos {
     const chat = this.requireChat(chatId);
     const folder = this.progressFolder(chat, input.folder);
     if ('refused' in folder) return { outcome: 'refused', text: folder.refused };
+    await mkdir(folder.dir, { recursive: true });
     const { folder: _folder, ...update } = input;
     return this.writeProgress(folder.dir, this.store.getTopic(chat.topicId)!, chat, update);
   }
@@ -1432,15 +1437,15 @@ export class Hos {
     if (!folder?.trim()) {
       return own
         ? { dir: own }
-        : { refused: `Refused: ${topic.desk ? topic.title : `topic "${topic.title}"`} has no work folder, so pass folder: an existing work/<area>/<YYYY-MM-DD>-<slug>/ folder in the brain.` };
+        : { refused: `Refused: ${topic.desk ? topic.title : `topic "${topic.title}"`} has no work folder, so pass folder: a work/<area>/<YYYY-MM-DD>-<slug>/ folder in the brain.` };
     }
     const { brainDir } = this.options;
     if (!brainDir) return { refused: 'Refused: hos has no brain, so only the topic’s own work folder can be written.' };
     const root = join(brainDir, this.workRoot());
     const dir = resolve(brainDir, folder.trim());
     const parts = relative(root, dir).split(sep);
-    if (!inside(root, dir) || parts.length !== 2 || parts[0] === META_DIR || !existsSync(dir)) {
-      return { refused: `Refused: ${folder} is not an existing work folder; folder must be ${this.workRoot()}/<area>/<YYYY-MM-DD>-<slug>/ in the brain (create it first).` };
+    if (!inside(root, dir) || parts.length !== 2 || parts[0] === META_DIR || (!existsSync(dir) && !/^\d{4}-\d{2}-\d{2}-./.test(parts[1]!))) {
+      return { refused: `Refused: ${folder} is not a work folder; folder must be ${this.workRoot()}/<area>/<YYYY-MM-DD>-<slug>/ in the brain.` };
     }
     return { dir };
   }
@@ -1489,7 +1494,9 @@ export class Hos {
     const warn = applied.text.length > PROGRESS_WARN
       ? ` It is ${applied.text.length} characters, past the ${PROGRESS_WARN} warning line (the cap is 20000): move detail into files in the folder and link them under Where.`
       : '';
-    return { outcome: 'ok', text: `Written to ${file} (${revs.length ? `new revs: ${revs.join(', ')}` : 'Log only'}).${warn}${unpushed}` };
+    const added = applied.added.length ? ` Added ${applied.added.join(', ')}.` : '';
+    const trimmed = applied.trimmed.length ? ` ${applied.trimmed.join(', ')}.` : '';
+    return { outcome: 'ok', text: `Written to ${file} (${revs.length ? `new revs: ${revs.join(', ')}` : 'Log only'}).${added}${trimmed}${warn}${unpushed}` };
   }
 
   private async writeBrainRecord(kind: 'history', from: Chat | null, topic: Topic, entry: HistoryEntry): Promise<BusReply> {
@@ -1846,9 +1853,6 @@ export class Hos {
     const chat = this.store.getChat(chatId)!;
     const contract = this.store.spawnMeta(chatId).returnContract ?? { artifact: null, summaryTokens: DEFAULT_SUMMARY_TOKENS };
     if (!input.summary?.trim()) return { outcome: 'refused', text: 'Refused: give a summary of your result.' };
-    if (contract.artifact && !input.artifact?.trim()) {
-      return { outcome: 'refused', text: `Refused: your return contract asks for the artifact ${contract.artifact}; pass its path.` };
-    }
     const artifact = input.artifact?.trim() || contract.artifact;
     const passed = input.artifact?.trim();
     const tried = [...new Set([...(passed ? this.artifactPaths(chat, passed) : []), ...(contract.artifact ? [this.contractArtifact(chat)!] : [])])];
@@ -5542,6 +5546,7 @@ const CONTEXT_NOTICE_SHARE = 0.95;
 const CONTEXT_NOTICE_META = 'context.notice.';
 const HISTORY_PAGE = 2_000;
 const HISTORY_PAGE_TIMEOUT_MS = 60_000;
+const WROTE_CHARS = 1000;
 const RELAYED = /^(chat\.(created|state|error|titled|result|queued|restarted|pick)|(message|thinking|tool|subagent|context|approval|handoff)\..+|inbox\.(added|updated)|card\.updated|bus\.call)$/;
 const NOTICE_STATES = new Set<ChatState>(['starting', 'running', 'idle']);
 const PING_PONG_ROUND_TRIPS = 3;

@@ -78,7 +78,7 @@ export interface ProgressUpdate {
 }
 
 export type ProgressApplied =
-  | { ok: true; text: string; touched: string[] }
+  | { ok: true; text: string; touched: string[]; added: string[]; trimmed: string[] }
   | { ok: false; problems: string[]; stale: Array<ProgressSection & { rev: string }> };
 
 export function readAreas(brainDir: string, workRoot: string): string[] {
@@ -152,6 +152,13 @@ function oneLine(text: string): string {
   return text.replace(/\s*\n\s*/g, ' ').trim();
 }
 
+export function trimTo(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+export const NOTE_CHARS = 300;
+export const OPEN_ITEM_CHARS = 500;
+
 // author is the chat's first 8 characters, or "hos"; force skips the rev and first-write checks for hos's own writes.
 export const NEXT_STEP_ITEMS = 3;
 const TASKS_LINE = /^Tasks \d+\/\d+ done\b/;
@@ -204,6 +211,8 @@ export function applyProgress(
     setSection(progress, 'State', (/^As of\b/.test(lines[0] ?? '') ? [...stamp, ...lines.slice(1)] : [...stamp, ...lines]).join('\n'));
   }
 
+  const added: string[] = [];
+  const trimmed: string[] = [];
   const opening = (update.close ?? []).length > 0 || (update.add_open ?? []).length > 0;
   if (opening) {
     const existing = sectionOf(progress, 'Open') ?? '';
@@ -215,7 +224,12 @@ export function applyProgress(
       lines = kept;
     }
     let next = Math.max(0, ...lines.map((line) => Number(/^(?:[-*]\s+)?O(\d+)\b/.exec(line.trim())?.[1] ?? 0))) + 1;
-    for (const item of update.add_open ?? []) lines.push(`- O${next++} ${oneLine(item)}`);
+    for (const item of update.add_open ?? []) {
+      const text = oneLine(item);
+      if (text.length > OPEN_ITEM_CHARS) trimmed.push(`O${next} trimmed to ${OPEN_ITEM_CHARS}`);
+      added.push(`O${next}`);
+      lines.push(`- O${next++} ${trimTo(text, OPEN_ITEM_CHARS)}`);
+    }
     if (problems.length) return { ok: false, problems, stale: [] };
     setSection(progress, 'Open', lines.length ? lines.join('\n') : 'none');
     if (!touched.includes('Open')) touched.push('Open');
@@ -231,18 +245,21 @@ export function applyProgress(
   }
 
   const log = (sectionOf(progress, 'Log') ?? '').split('\n').filter((line) => line.trim() && !line.trim().startsWith('<!--'));
-  const line = `${localStamp(author.at)} · ${author.who} · ${touched.join(', ') || 'none'} · ${oneLine(update.note) || 'no note'}`;
+  const note = oneLine(update.note);
+  if (note.length > NOTE_CHARS) trimmed.push(`note trimmed to ${NOTE_CHARS}`);
+  const line = `${localStamp(author.at)} · ${author.who} · ${touched.join(', ') || 'none'} · ${trimTo(note, NOTE_CHARS) || 'no note'}`;
   setSection(progress, 'Log', [line, ...log].slice(0, LOG_LINES).join('\n'));
 
   const text = renderProgress(progress);
-  if (text.length > PROGRESS_CAP) {
+  const withoutLog = (t: string) => t.length - (sectionOf(parseProgress(t), 'Log')?.length ?? 0);
+  if (text.length > PROGRESS_CAP && withoutLog(text) > withoutLog(current ?? '')) {
     return {
       ok: false,
       problems: [`PROGRESS.md would be ${text.length} characters; the cap is ${PROGRESS_CAP}, so move detail to a file in WORK_DIR and link it under Where`],
       stale: [],
     };
   }
-  return { ok: true, text, touched };
+  return { ok: true, text, touched, added, trimmed };
 }
 
 export interface LogLine {

@@ -254,14 +254,14 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
         title: z.string().min(1).max(100).describe('at most 12 words'),
         asked: z.string().min(1).max(1000),
         did: z.string().min(1).max(2000),
-        wrote: z.string().min(1).max(1000).describe('absolute paths of files written, or none'),
+        wrote: z.string().min(1).describe('absolute paths of files written, or none'),
         open: z.string().min(1).max(1000).describe('what is left, or none'),
       },
       _meta: ALWAYS_LOAD,
     },
     (input) => reply('history_append', input, () => hos.historyAppendForChat(chatId, input)),
   );
-  const folder = z.string().min(1).max(300).optional().describe('another existing work folder (work/<area>/<YYYY-MM-DD>-<slug>/); leave out for your topic’s own');
+  const folder = z.string().min(1).max(300).optional().describe('another work folder (work/<area>/<YYYY-MM-DD>-<slug>/, created on first write); leave out for your topic’s own');
   server.registerTool(
     'progress_read',
     {
@@ -274,14 +274,14 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
   server.registerTool(
     'progress_update',
     {
-      description: `Update a work folder's PROGRESS.md (your topic's by default; direct edits are refused). Give only the sections you change (${PROGRESS_SECTIONS.join(', ')}), each with the rev progress_read gave you; a stale rev is refused with the current text, so merge and retry once. close/add_open change Open items without a rev. hos stamps State, writes the Log line from note, keeps 20 Log lines, refuses past 20,000 characters and commits. The first write creates the file and must fill Goal, State, Where (- Path: and - Branch: lines) and Next step.`,
+      description: `Update a work folder's PROGRESS.md (your topic's by default; direct edits are refused). Give only the sections you change (${PROGRESS_SECTIONS.join(', ')}), each with the rev progress_read gave you; a stale rev is refused with the current text, so merge and retry once. close/add_open change Open items without a rev. hos stamps State, writes the Log line from note, keeps 20 Log lines, refuses a write that grows it past 20,000 characters and commits. The first write creates the file and must fill Goal, State, Where (- Path: and - Branch: lines) and Next step.`,
       inputSchema: {
         folder,
         sections: z.record(z.string(), z.string().max(20_000)).optional().describe('section name → its full new text, without the ## heading; empty text deletes an optional section'),
         revs: z.record(z.string(), z.string()).optional().describe('section name → the rev you read'),
         close: z.array(z.string().min(1).max(20)).optional().describe('Open item ids to close, e.g. ["O3"]'),
-        add_open: z.array(z.string().min(1).max(500)).optional().describe('new Open items; hos numbers them'),
-        note: z.string().min(1).max(300).describe('one line for the Log: what changed'),
+        add_open: z.array(z.string().min(1)).optional().describe('new Open items; hos numbers them'),
+        note: z.string().min(1).describe('one line for the Log: what changed'),
       },
       _meta: ALWAYS_LOAD,
     },
