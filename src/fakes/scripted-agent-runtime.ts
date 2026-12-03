@@ -36,7 +36,7 @@ export type ScriptStep =
       writes?: { path: string; content: string };
       run?: string;
     }
-  | { afterMs?: number; bus: string; args?: Record<string, unknown> }
+  | { afterMs?: number; bus: string; args?: Record<string, unknown>; agentId?: string }
   | { afterMs?: number; subagent: ScriptedSubagent }
   | { afterMs?: number; shell: { taskId: string; description: string; done?: boolean } };
 
@@ -266,7 +266,8 @@ export class ScriptedAgentRuntime implements AgentRuntime {
           const input = step.args ?? {};
           transcript.push({ kind: 'tool_use', toolUseId, name, input });
           sink.event({ type: 'tool.started', toolUseId, name, input });
-          const { output, isError } = await callBus(spec.bus, step.bus, input);
+          const refused = sink.refuse({ toolUseId, tool: name, input, ...(step.agentId ? { agentId: step.agentId } : {}) });
+          const { output, isError } = refused ? { output: refused, isError: true } : await callBus(spec.bus, step.bus, input);
           if (stopped) return false;
           transcript.push({ kind: 'tool_result', toolUseId, output, isError });
           sink.event({ type: 'tool.completed', toolUseId, output, isError });

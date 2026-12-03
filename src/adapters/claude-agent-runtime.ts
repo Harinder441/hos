@@ -195,8 +195,8 @@ export class ClaudeAgentRuntime implements AgentRuntime {
             {
               hooks: [
                 async (hookInput) => {
-                  const { tool_name, tool_input, tool_use_id } = hookInput as PreToolUseHookInput;
-                  const request = { toolUseId: tool_use_id, tool: tool_name, input: tool_input };
+                  const { tool_name, tool_input, tool_use_id, agent_id } = hookInput as PreToolUseHookInput;
+                  const request = { toolUseId: tool_use_id, tool: tool_name, input: tool_input, ...(agent_id ? { agentId: agent_id } : {}) };
                   const refused = sink.refuse(request) ?? (await sink.beforeTool(request));
                   if (refused) {
                     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: refused } };

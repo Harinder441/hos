@@ -31,6 +31,7 @@ export interface PermissionRequest {
   tool: string;
   input: unknown;
   title?: string;
+  agentId?: string;
 }
 
 export type PermissionDecision = 'approve' | 'deny' | { deny: string } | { answers: Record<string, string> };
