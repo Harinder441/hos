@@ -3529,7 +3529,8 @@ export class Hos {
           const chat = this.store.getChat(chatId)!;
           this.topicActivity(chatId);
           if (this.endTurn(chatId)) return;
-          const { result } = this.store.spawnMeta(chatId);
+          const { result: recorded } = this.store.spawnMeta(chatId);
+          const result = this.liveSubagents.has(chatId) ? null : recorded;
           const parked = this.store.openInboxItems(chatId).some((item) => item.parked);
           const scheduled = this.store.meta(SCHEDULED_META + chatId);
           if (scheduled) {
@@ -3537,7 +3538,7 @@ export class Hos {
             this.schedules?.finished(scheduled, chatId, 'done', firstLine(this.lastReplies.get(chatId) ?? '', NOTICE_CHARS));
           }
           if ((chat.createdBy !== 'agent' || chat.notify) && !parked) this.addInbox(chatId, 'completion', scheduled ? SCHEDULED_RUN_FINISHED : 'Turn finished', this.lastReplies.get(chatId) ?? '');
-          // A parent on another computer hears it from the relayed chat.result there.
+          // A parent on another computer hears it from the relayed done state there.
           if (result && chat.state !== 'done' && chat.parentId && !this.chatComputer(chat.parentId)) {
             const artifact = result.artifact ? ` (artifact ${result.artifact})` : '';
             const line = `chat ${chatId.slice(0, 8)} (${chat.role}) is done: ${firstLine(result.summary, NOTICE_CHARS)}${artifact}; wait on it for the full result`;
@@ -3875,6 +3876,9 @@ export class Hos {
   }
 
   private refuse(chatId: string, request: PermissionRequest): string | undefined {
+    if (request.agentId && request.tool === 'mcp__hos__complete') {
+      return '[hos] Refused: an Agent-tool subagent cannot call complete; only the chat itself finishes its contract. Return your result to the agent that started you in your final message.';
+    }
     // ToolSearch stays allowed during handoff: a deferred hos bus tool the handoff needs (e.g. handoff_ready if it was
     // not preloaded) is found through it, and it reads nothing and edits nothing (H5).
     if (!this.handingOff(chatId) || request.tool === 'Skill' || request.tool === 'ToolSearch' || request.tool.startsWith('mcp__hos__')) return undefined;
@@ -5341,19 +5345,20 @@ export class Hos {
     switch (body.type) {
       case 'chat.created':
         return seen();
-      case 'chat.state':
-        return this.setState(chatId, body.state, seen);
+      case 'chat.state': {
+        this.setState(chatId, body.state, seen);
+        const { result } = this.store.spawnMeta(chatId);
+        const parent = chat.parentId ? this.store.getChat(chat.parentId) : undefined;
+        if (body.state !== 'done' || !result || !parent || parent.computer) return;
+        const artifact = result.artifact ? ` (artifact ${result.artifact})` : '';
+        return this.notify(parent.id, `chat ${chatId.slice(0, 8)} (${chat.role}) is done: ${firstLine(result.summary, NOTICE_CHARS)}${artifact}; wait on it for the full result`, chatId);
+      }
       case 'chat.titled':
         return void this.record(body, () => (this.store.setChatTitle(chatId, body.title, body.naming), seen()));
       case 'card.updated':
         return void this.record(body, () => (this.store.setCard(chatId, body.card), seen()));
-      case 'chat.result': {
-        this.record(body, () => (this.store.setResult(chatId, body.result), seen()));
-        const parent = chat.parentId ? this.store.getChat(chat.parentId) : undefined;
-        if (!parent || parent.computer) return;
-        const artifact = body.result.artifact ? ` (artifact ${body.result.artifact})` : '';
-        return this.notify(parent.id, `chat ${chatId.slice(0, 8)} (${chat.role}) is done: ${firstLine(body.result.summary, NOTICE_CHARS)}${artifact}; wait on it for the full result`, chatId);
-      }
+      case 'chat.result':
+        return void this.record(body, () => (this.store.setResult(chatId, body.result), seen()));
       case 'message.completed':
         this.lastReplies.set(chatId, body.text);
         return void this.record(body, seen);

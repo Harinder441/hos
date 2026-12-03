@@ -213,7 +213,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     'complete',
     {
       description:
-        'Finish your return contract: the artifact path you wrote (absolute, or relative to your cwd, the brain or your work folder) and a summary within your contract\'s token cap. Your parent is told, and you are marked done when this turn ends.',
+        'Finish your return contract: the artifact path you wrote (absolute, or relative to your cwd, the brain or your work folder) and a summary within your contract\'s token cap. Your parent is told, and you are marked done when this turn ends and none of your Agent-tool subagents still run. An Agent-tool subagent never calls it: it returns its result to the agent that started it.',
       inputSchema: { artifact: z.string().optional(), summary: z.string().optional() },
       _meta: ALWAYS_LOAD,
     },
