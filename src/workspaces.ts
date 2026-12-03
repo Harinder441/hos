@@ -7,7 +7,7 @@ import type { Clock } from './adapters/clock.js';
 import type { Creator, EventBody, Project, Terminal, Topic, Workspace, Worktree } from './api/types.js';
 import type { BusReply } from './bus.js';
 import { HosError, WAIT_CLAMP_S, type WorkspaceInput } from './core.js';
-import { commitAll, currentBranch, deleteBranch, listWorktrees, moveWorktree, pushBranch, removeWorktree, renameBranch, worktreeStatus } from './git.js';
+import { commitAll, currentBranch, deleteBranch, listWorktrees, moveWorktree, pushBranch, removeWorktree, renameBranch, resolveCommit, worktreeStatus } from './git.js';
 import { owner, ownerStart } from './owner.js';
 import type { Servers } from './servers.js';
 import { workspaceName, type Store } from './store.js';
@@ -57,7 +57,9 @@ export class WorkspaceLifecycle {
     const creator = this.deps.creator(input.chatId);
     let path = input.path ?? (input.kind === 'root' ? project.path : undefined);
     const madeByHos = !input.path && input.kind === 'worktree';
-    const base = input.baseRef ?? (input.kind === 'worktree' ? await this.deps.defaultBase(project) : undefined);
+    const named = input.branch?.trim();
+    const remote = !input.baseRef && !input.path && named && (await resolveCommit(project.path, `refs/remotes/origin/${named}`)) ? `origin/${named}` : null;
+    const base = input.baseRef ?? (input.kind === 'worktree' ? (remote ?? (await this.deps.defaultBase(project))) : undefined);
     if (!path) {
       const branch = input.branch?.trim();
       if (!branch) throw new HosError(400, 'a new worktree needs a branch');

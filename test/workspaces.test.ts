@@ -136,6 +136,30 @@ test('workspace_create without a base cuts from origin’s live default branch, 
   expect(created.output).toContain('on feat/site from main at');
 });
 
+test('workspace_create without a base, for a branch that exists only on origin, cuts it from origin/<branch>, not the default branch', async () => {
+  const hos = await startTestDaemon({ script: busScript });
+  const parent = await tempDir('hos-repos-');
+  const seed = await tempGitRepo('main', parent, 'seed');
+  git(seed, 'checkout', '-q', '-b', 'their-feature');
+  await writeFile(join(seed, 'feature.txt'), 'theirs\n');
+  git(seed, 'add', 'feature.txt');
+  git(seed, 'commit', '-qm', 'their work');
+  const tip = git(seed, 'rev-parse', 'HEAD');
+  git(seed, 'checkout', '-q', 'main');
+  git(parent, 'clone', '-q', seed, 'shop');
+  const shopRepo = join(parent, 'shop');
+  const shop = await hos.client.createProject(shopRepo);
+  const root = await hos.client.createWorkspace({ projectId: shop.id, kind: 'root' });
+  const topic = await hos.client.createTopic({ title: 'Theirs', workspaceId: root.id });
+  const chat = await hos.client.createChat(topic.id);
+
+  const created = await call(hos, chat.id, 'workspace_create', { repo: 'shop', branch: 'their-feature' });
+
+  expect(created.output).toContain('on their-feature from their-feature at');
+  const workspace = (await hos.client.listWorkspaces()).find((w) => w.branch === 'their-feature')!;
+  expect(git(workspace.path, 'rev-parse', 'HEAD')).toBe(tip);
+});
+
 test('workspace_create with a path registers a brand-new git init repo as a root workspace and attaches it; a known repo the topic doesn’t use is refused', async () => {
   const { hos, apiRepo, topic, chat } = await world();
   const fresh = join(await tempDir('hos-new-'), 'gadget');
