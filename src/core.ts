@@ -526,7 +526,7 @@ export class Hos {
       createTerminal: (path, topicId) => this.createTerminal(path, topicId),
       previewUrl: options.previewUrl ?? (async () => null),
     });
-    this.changes = new Changes({ store, clock, brainDir: options.brainDir, ghBin: options.ghBin });
+    this.changes = new Changes({ store, clock, brainDir: options.brainDir, ghBin: options.ghBin, gitChanged: (workspaceId) => this.gitChanged(workspaceId) });
     this.prReviews = new PrReviews({
       store,
       clock,
