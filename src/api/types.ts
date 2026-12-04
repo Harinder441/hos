@@ -582,8 +582,8 @@ export type EventBody =
       tools?: number;
       durationMs?: number;
     }
-  | { type: 'shell.started'; chatId: string; taskId: string; description: string }
-  | { type: 'shell.finished'; chatId: string; taskId: string }
+  | { type: 'shell.started'; chatId: string; taskId: string; description: string; toolUseId?: string; outputFile?: string }
+  | { type: 'shell.finished'; chatId: string; taskId: string; status?: ShellEnd; reason?: 'restart'; summary?: string }
   | {
       type: 'approval.requested';
       chatId: string | null;
@@ -798,6 +798,8 @@ export interface SearchHit {
 export type BusOutcome = 'ok' | 'refused' | 'error';
 
 export type SubagentEnd = 'completed' | 'failed' | 'stopped';
+
+export type ShellEnd = 'completed' | 'failed' | 'stopped' | 'killed';
 
 export type HosEvent = EventBody & { seq: number; ts: number };
 

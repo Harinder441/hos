@@ -1,4 +1,4 @@
-import type { ChatMode, ContextSlice, Effort, SubagentEnd, TranscriptEntry, WindowReadings } from '../api/types.js';
+import type { ChatMode, ContextSlice, Effort, ShellEnd, SubagentEnd, TranscriptEntry, WindowReadings } from '../api/types.js';
 import type { Named } from '../naming.js';
 import { ownerStart } from '../owner.js';
 
@@ -15,8 +15,8 @@ export type AgentEvent =
   | { type: 'subagent.started'; toolUseId: string; description: string; agentType: string | null; depth: number; prompt: string }
   | { type: 'subagent.progress'; toolUseId: string; tokens: number; tools: number; durationMs: number; lastTool: string | null }
   | { type: 'subagent.finished'; toolUseId: string; status: SubagentEnd; summary: string; tokens?: number; tools?: number; durationMs?: number }
-  | { type: 'shell.started'; taskId: string; description: string }
-  | { type: 'shell.finished'; taskId: string }
+  | { type: 'shell.started'; taskId: string; description: string; toolUseId?: string; outputFile?: string }
+  | { type: 'shell.finished'; taskId: string; status?: ShellEnd; summary?: string }
   | { type: 'context.usage'; tokens: number; compactAt?: number }
   | { type: 'tokens.used'; model: string | null; input: number; output: number; cacheRead: number; cacheCreation: number }
   | { type: 'credits.used'; credits: number }

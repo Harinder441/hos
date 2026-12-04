@@ -4684,7 +4684,7 @@ export class Hos {
     const at = new Date(now).toTimeString().slice(0, 5);
     const byChat = new Map<string, Array<{ taskId: string; description: string }>>();
     for (const shell of this.store.liveShells()) {
-      this.record({ type: 'shell.finished', chatId: shell.chatId, taskId: shell.taskId });
+      this.record({ type: 'shell.finished', chatId: shell.chatId, taskId: shell.taskId, status: 'killed', reason: 'restart' });
       if (!this.chatComputer(shell.chatId)) byChat.set(shell.chatId, [...(byChat.get(shell.chatId) ?? []), shell]);
     }
     for (const [chatId, shells] of byChat) {
@@ -4696,9 +4696,11 @@ export class Hos {
 
   private endSubagents(chatId: string): void {
     const live = this.liveSubagents.get(chatId);
+    const shells = this.liveShells.get(chatId);
     this.liveSubagents.delete(chatId);
     this.liveShells.delete(chatId);
     for (const toolUseId of live ?? []) this.record({ type: 'subagent.finished', chatId, toolUseId, status: 'stopped', summary: '' });
+    for (const taskId of shells ?? []) this.record({ type: 'shell.finished', chatId, taskId, status: 'killed' });
   }
 
   private refreshIfStale(chatId: string): void {

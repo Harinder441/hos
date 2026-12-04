@@ -5,6 +5,7 @@ import type {
   BusOutcome,
   Chat,
   ChatLink,
+  ChatState,
   ContextSlice,
   DiffAction,
   HosEvent,
@@ -12,6 +13,7 @@ import type {
   Lock,
   DevServer,
   Project,
+  ShellEnd,
   SubagentEnd,
   Task,
   Topic,
@@ -46,7 +48,21 @@ export type TimelineItem =
   | { kind: 'policy'; id: string; tool: string; decision: 'approve' | 'deny'; reason: string }
   | { kind: 'bus'; id: string; tool: string; outcome: BusOutcome; tokens: number; message?: string }
   | { kind: 'lifecycle'; id: string; text: string }
-  | { kind: 'divider'; id: string; text: string; at: number };
+  | { kind: 'divider'; id: string; text: string; at: number }
+  | { kind: 'watch'; id: string; description: string; status: Shell['status']; reason?: 'restart'; took?: number; at: number };
+
+export interface Shell {
+  chatId: string;
+  description: string;
+  toolUseId?: string;
+  outputFile?: string;
+  status: 'running' | ShellEnd | 'ended';
+  reason?: 'restart';
+  summary?: string;
+  startedAt: number;
+  endedAt?: number;
+  midTurn?: boolean;
+}
 
 export interface Subagent {
   chatId: string;
@@ -80,6 +96,7 @@ export interface State {
   chats: Record<string, Chat>;
   timeline: Record<string, TimelineItem[]>;
   subagents: Record<string, Subagent>;
+  shells: Record<string, Shell>;
   inbox: Record<string, InboxItem>;
   diffActions: Record<string, DiffActionNote>;
   terminals: Record<string, string>;
@@ -111,6 +128,7 @@ export const initialState: State = {
   chats: {},
   timeline: {},
   subagents: {},
+  shells: {},
   inbox: {},
   diffActions: {},
   terminals: {},
@@ -274,6 +292,20 @@ function timelineEntry(state: State, event: HosEvent, existingItem: Lookup): { c
     }
     case 'chat.links':
       return event.chatId && event.note ? noted(event.chatId, event.note) : null;
+    case 'shell.started':
+      return at(event.chatId, { kind: 'watch', id: `watch-${event.seq}`, description: event.description, status: 'running', at: event.ts });
+    case 'shell.finished': {
+      const shell = state.shells[event.taskId];
+      return at(event.chatId, {
+        kind: 'watch',
+        id: `watch-${event.seq}`,
+        description: shell?.description ?? event.taskId,
+        status: event.status ?? 'ended',
+        ...(event.reason ? { reason: event.reason } : {}),
+        ...(shell ? { took: event.ts - shell.startedAt } : {}),
+        at: event.ts,
+      });
+    }
   }
   return null;
 }
@@ -307,7 +339,34 @@ function applyToRest(state: State, event: HosEvent): State {
       return { ...next, chats: { ...state.chats, [event.chat.id]: event.chat } };
     case 'chat.state': {
       const chat = state.chats[event.chatId];
-      return chat ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, state: event.state } } } : next;
+      if (!chat) return next;
+      const turnEnded = IN_TURN.has(chat.state) && !IN_TURN.has(event.state);
+      const shells = turnEnded || CLOSED.has(event.state) ? readShells(state.shells, chat.id) : state.shells;
+      return { ...next, chats: { ...state.chats, [chat.id]: { ...chat, state: event.state } }, shells };
+    }
+    case 'shell.started': {
+      const shell: Shell = {
+        chatId: event.chatId,
+        description: event.description,
+        ...(event.toolUseId ? { toolUseId: event.toolUseId } : {}),
+        ...(event.outputFile ? { outputFile: event.outputFile } : {}),
+        status: 'running',
+        startedAt: event.ts,
+      };
+      return { ...next, shells: { ...state.shells, [event.taskId]: shell } };
+    }
+    case 'shell.finished': {
+      const shell = state.shells[event.taskId];
+      if (!shell) return next;
+      const ended: Shell = {
+        ...shell,
+        status: event.status ?? 'ended',
+        ...(event.reason ? { reason: event.reason } : {}),
+        ...(event.summary ? { summary: event.summary } : {}),
+        endedAt: event.ts,
+        midTurn: IN_TURN.has(state.chats[event.chatId]?.state ?? 'idle'),
+      };
+      return { ...next, shells: { ...state.shells, [event.taskId]: ended } };
     }
     case 'subagent.started': {
       const subagent: Subagent = {
@@ -457,6 +516,24 @@ function applyToRest(state: State, event: HosEvent): State {
     }
   }
   return next;
+}
+
+const IN_TURN = new Set<ChatState>(['running', 'handing_off']);
+const CLOSED = new Set<ChatState>(['done', 'failed', 'killed', 'archived', 'handed_off']);
+
+function readShells(shells: Record<string, Shell>, chatId: string): Record<string, Shell> {
+  const read = Object.entries(shells).filter(([, shell]) => shell.chatId === chatId && shell.status !== 'running');
+  if (!read.length) return shells;
+  const kept = { ...shells };
+  for (const [taskId] of read) delete kept[taskId];
+  return kept;
+}
+
+export function chatShells(state: State, chatId: string): Array<Shell & { taskId: string }> {
+  return Object.entries(state.shells)
+    .filter(([, shell]) => shell.chatId === chatId)
+    .map(([taskId, shell]) => ({ ...shell, taskId }))
+    .sort((a, b) => a.startedAt - b.startedAt);
 }
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {

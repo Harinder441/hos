@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { bundledClaude, claudeEnv } from './claude-bin.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TranscriptEntry, WindowReadings } from '../api/types.js';
+import type { ShellEnd, TranscriptEntry, WindowReadings } from '../api/types.js';
 import { TITLE_INPUT_CHARS, TITLE_MODEL, titlePrompt, type Named } from '../naming.js';
 import { owner } from '../owner.js';
 import { skillHidden } from '../policy.js';
@@ -35,6 +35,7 @@ export interface ClaudeRuntimeOptions {
 const BUS_SERVER = 'hos';
 const BUS_CONNECT_MS = 10_000;
 const SKILL_LIST_MS = 10 * 60_000;
+const OUTPUT_FILE = /Output is being written to: ([^\n]+)/;
 // The brain's auto-commit Stop hook exits on HOS_CHAT, since hos commits the brain itself (ADR 0010); every other hook keeps running.
 const HOS_CHAT_ENV = { HOS_CHAT: '1' } as const;
 const HIDDEN_TOOLS = ['Workflow', 'ScheduleWakeup', 'ShareOnboardingGuide', 'ReportFindings', 'ListAgents'];
@@ -376,16 +377,35 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
   const texts = new Map<number, { messageId: string; text: string }>();
   const thoughts = new Map<number, { thinkingId: string; text: string }>();
   const tasks = new Map<string, string>();
-  const shells = new Map<string, string>();
+  const shells = new Map<string, { description: string; toolUseId?: string; outputFile?: string; answered: boolean }>();
   const backgrounded = new Set<string>();
-  const shellStarted = (taskId: string) => {
-    if (backgrounded.has(taskId) || !shells.has(taskId)) return;
+  const unanswered = new Set<string>();
+  const announce = (taskId: string) => {
+    const shell = shells.get(taskId)!;
+    unanswered.delete(taskId);
     backgrounded.add(taskId);
-    sink.event({ type: 'shell.started', taskId, description: shells.get(taskId)! });
+    const { description, toolUseId, outputFile } = shell;
+    sink.event({ type: 'shell.started', taskId, description, ...(toolUseId ? { toolUseId } : {}), ...(outputFile ? { outputFile } : {}) });
   };
-  const shellFinished = (taskId: string) => {
+  const shellStarted = (taskId: string) => {
+    const shell = shells.get(taskId);
+    if (!shell || backgrounded.has(taskId) || unanswered.has(taskId)) return;
+    // The tool result naming the output file arrives just after the task starts.
+    if (shell.toolUseId && !shell.answered) return void unanswered.add(taskId);
+    announce(taskId);
+  };
+  const shellAnswered = (toolUseId: string, output: string) => {
+    for (const [taskId, shell] of shells) {
+      if (shell.toolUseId !== toolUseId) continue;
+      shell.answered = true;
+      shell.outputFile = OUTPUT_FILE.exec(output)?.[1]?.trim();
+      if (unanswered.has(taskId)) announce(taskId);
+    }
+  };
+  const shellFinished = (taskId: string, end: { status: ShellEnd; summary?: string | undefined }) => {
+    if (unanswered.has(taskId)) announce(taskId);
     shells.delete(taskId);
-    if (backgrounded.delete(taskId)) sink.event({ type: 'shell.finished', taskId });
+    if (backgrounded.delete(taskId)) sink.event({ type: 'shell.finished', taskId, status: end.status, ...(end.summary ? { summary: end.summary } : {}) });
   };
   const finished = new Set<string>();
   const finish = (toolUseId: string, event: Omit<Extract<AgentEvent, { type: 'subagent.finished' }>, 'type' | 'toolUseId'>) => {
@@ -459,10 +479,12 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
         if (!Array.isArray(message.message.content)) return;
         for (const block of message.message.content as ContentBlock[]) {
           if (block.type !== 'tool_result') continue;
+          const output = resultText(block.content);
+          shellAnswered(block.tool_use_id!, output);
           sink.event({
             type: 'tool.completed',
             toolUseId: block.tool_use_id!,
-            output: resultText(block.content),
+            output,
             isError: block.is_error === true,
           });
         }
@@ -474,7 +496,7 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
       case 'system':
         if (message.subtype === 'compact_boundary') sink.event({ type: 'context.compacted' });
         if (message.subtype === 'task_started' && message.task_type === 'local_bash' && !message.ambient && !message.skip_transcript) {
-          shells.set(message.task_id, message.description);
+          shells.set(message.task_id, { description: message.description, ...(message.tool_use_id ? { toolUseId: message.tool_use_id } : {}), answered: false });
           if (message.is_backgrounded) shellStarted(message.task_id);
           return;
         }
@@ -499,7 +521,7 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
         }
         if (message.subtype === 'task_updated' && shells.has(message.task_id)) {
           const status = message.patch.status;
-          if (status === 'completed' || status === 'failed' || status === 'killed') return shellFinished(message.task_id);
+          if (status === 'completed' || status === 'failed' || status === 'killed') return shellFinished(message.task_id, { status, summary: message.patch.error });
           if (message.patch.is_backgrounded) shellStarted(message.task_id);
           return;
         }
@@ -509,7 +531,7 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
           if (!toolUseId || (status !== 'failed' && status !== 'killed')) return;
           finish(toolUseId, { status: status === 'killed' ? 'stopped' : 'failed', summary: message.patch.error ?? '' });
         }
-        if (message.subtype === 'task_notification' && shells.has(message.task_id)) return shellFinished(message.task_id);
+        if (message.subtype === 'task_notification' && shells.has(message.task_id)) return shellFinished(message.task_id, { status: message.status, summary: message.summary });
         if (message.subtype === 'task_notification') {
           const toolUseId = tasks.get(message.task_id);
           if (!toolUseId) return;
@@ -519,6 +541,7 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
         return;
       case 'result':
         inTurn = false;
+        for (const taskId of unanswered) announce(taskId);
         sink.event({
           type: 'tokens.used',
           model: turnModel(model, message),

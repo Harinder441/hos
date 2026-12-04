@@ -8,7 +8,7 @@ import { NameText } from '../shell/Naming.js';
 import { usePanel, useShell } from '../shell/Layout.js';
 import { Menu, MoreButton, useMenu, type MenuItem } from '../shell/Menu.js';
 import { diagramHref, newChatHref, topicHref } from '../shell/routes.js';
-import type { State } from '../state.js';
+import { chatShells, type State } from '../state.js';
 import { DRAG_CHAT, DRAG_DIAGRAM, LinkPicker } from './Links.js';
 import { profileStyle, useProfileColors } from './ProfilePick.js';
 import { When } from './when.js';
@@ -97,6 +97,27 @@ function AgentMark() {
   return (
     <span className="chat-agent" role="img" aria-label="started by an agent" title="Started by another chat, not by you">
       <Icon id="i-agent" />
+    </span>
+  );
+}
+
+function WatchBadge({ state, chatId }: { state: State; chatId: string }) {
+  const shells = chatShells(state, chatId);
+  const running = shells.filter((shell) => shell.status === 'running').length;
+  if (running) {
+    const text = `${running} background command${running === 1 ? '' : 's'} running`;
+    return (
+      <span className="ctab-watch" role="img" aria-label={text} title={text}>
+        <Icon id="i-wait" />
+        {running}
+      </span>
+    );
+  }
+  if (!shells.some((shell) => shell.reason === 'restart')) return null;
+  const text = 'A background command was killed by a hos restart';
+  return (
+    <span className="ctab-watch killed" role="img" aria-label={text} title={text}>
+      <Icon id="i-wait" />!
     </span>
   );
 }
@@ -409,6 +430,7 @@ export function ChatTabs({
                       {label(tab.computer)}
                     </span>
                   )}
+                  <WatchBadge state={state} chatId={tab.chatId} />
                 </a>
                 <button type="button" className="ctab-x" aria-label={`Close ${title}`} title="Close this tab; the chat keeps its history" onClick={() => close(tab)}>
                   <Icon id="i-x" />

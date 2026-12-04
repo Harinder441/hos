@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Stands in for the claude CLI under the Agent SDK: logs its argv and the control requests it gets, answers them.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const log = (entry) => appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify(entry)}\n`);
@@ -17,6 +17,9 @@ const answers = {
 };
 for await (const line of createInterface({ input: process.stdin })) {
   const message = JSON.parse(line);
+  if (message.type === 'user' && process.env.FAKE_CLAUDE_REPLY) {
+    for (const reply of JSON.parse(readFileSync(process.env.FAKE_CLAUDE_REPLY, 'utf8'))) process.stdout.write(`${JSON.stringify(reply)}\n`);
+  }
   if (message.type !== 'control_request') continue;
   log({ request: message.request });
   const response = answers[message.request.subtype]?.(message.request) ?? {};

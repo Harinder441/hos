@@ -7,7 +7,7 @@ import { TerminalView } from '../Terminal.js';
 import { Icon, SignMark } from '../shell/icons.js';
 import { topicHref } from '../shell/routes.js';
 import type { Sign } from '../model/index.js';
-import type { State, Subagent, TimelineItem } from '../state.js';
+import type { Shell, State, Subagent, TimelineItem } from '../state.js';
 import { agentLabel } from './catalog.js';
 import { Markdown, type FileRoots } from './markdown.js';
 import { Wrap } from './TopicHeader.js';
@@ -17,6 +17,7 @@ import { shortPath } from './where.js';
 type ToolItem = Extract<TimelineItem, { kind: 'tool' }>;
 type BusItem = Extract<TimelineItem, { kind: 'bus' }>;
 type PolicyItem = Extract<TimelineItem, { kind: 'policy' }>;
+type WatchItem = Extract<TimelineItem, { kind: 'watch' }>;
 type Step = ToolItem | BusItem | PolicyItem;
 
 const DENIED = /^.+ denied this request\.$/;
@@ -284,7 +285,7 @@ export function runningSubagents(state: State, chats: Chat[]): number {
   return sum;
 }
 
-function elapsed(ms: number): string {
+export function elapsed(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`;
 }
@@ -293,7 +294,7 @@ function tokenCount(tokens: number): string {
   return tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : String(tokens);
 }
 
-function useNow(ticking: boolean): number {
+export function useNow(ticking: boolean): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!ticking) return;
@@ -402,6 +403,51 @@ export function Resolved({ text, no }: { text: string; no?: boolean }) {
   );
 }
 
+export type WatchTone = 'run' | 'ok' | 'bad' | 'killed';
+
+export function watchTone(status: Shell['status']): WatchTone {
+  if (status === 'running') return 'run';
+  if (status === 'failed') return 'bad';
+  return status === 'completed' || status === 'ended' ? 'ok' : 'killed';
+}
+
+const WATCH_ENDS: Record<Shell['status'], string> = { running: 'Watching', completed: 'Finished', failed: 'Failed', stopped: 'Stopped', killed: 'Stopped', ended: 'Ended' };
+
+export function watchEnd(shell: { status: Shell['status']; reason?: 'restart' }): string {
+  return shell.reason === 'restart' ? 'Killed by a hos restart' : WATCH_ENDS[shell.status];
+}
+
+export function WatchSign({ tone, label }: { tone: WatchTone; label: string }) {
+  if (tone === 'ok') return <SignMark sign="running" label={label} />;
+  if (tone === 'bad') return <SignMark sign="stopped" label={label} />;
+  return (
+    <svg className={`sign wsign ${tone}`} role="img" aria-label={label} focusable="false">
+      <use href="#i-wait" />
+    </svg>
+  );
+}
+
+export function clockTime(at: number, seconds = false): string {
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), hour12: false });
+}
+
+function WatchMark({ item }: { item: WatchItem }) {
+  const tone = watchTone(item.status);
+  const head = item.status === 'running' ? 'Watching:' : `${watchEnd(item)}:`;
+  return (
+    <div className={`wmark ${tone}`} role="note">
+      <WatchSign tone={tone} label={item.status === 'running' ? 'started' : watchEnd(item).toLowerCase()} />
+      <span>
+        <b>{head}</b> {item.description}
+        {item.took !== undefined ? ` · ${elapsed(item.took)}` : ''}
+      </span>
+      <time className="when" dateTime={new Date(item.at).toISOString()}>
+        {clockTime(item.at)}
+      </time>
+    </div>
+  );
+}
+
 function Attachments({ files, sent }: { files: Array<{ name: string; path: string }>; sent: boolean }) {
   return (
     <div className="thread-atts">
@@ -437,6 +483,7 @@ export function timelineRows(chats: Chat[], state: State, open: InboxItem[]): Re
   const files = fileRoots(state, chats[0]?.topicId);
   const rows: ReactNode[] = [];
   let steps: Step[] = [];
+  let marks: WatchItem[] = [];
   let owner: Chat | undefined;
   let lastUser: string | undefined;
   const topicId = chats[0]?.topicId;
@@ -480,6 +527,8 @@ export function timelineRows(chats: Chat[], state: State, open: InboxItem[]): Re
         );
     }
     steps = [];
+    for (const mark of marks) rows.push(<WatchMark key={mark.id} item={mark} />);
+    marks = [];
   };
   const kidsOf = new Map<string, ToolItem[]>();
   for (const { item } of items) if (item.kind === 'tool' && item.parent) kidsOf.set(item.parent, [...(kidsOf.get(item.parent) ?? []), item]);
@@ -497,6 +546,10 @@ export function timelineRows(chats: Chat[], state: State, open: InboxItem[]): Re
       continue;
     }
     if (item.kind === 'approval' && !item.decision) continue;
+    if (item.kind === 'watch' && steps.length) {
+      marks.push(item);
+      continue;
+    }
     flush();
     if (item.kind === 'message' && item.role === 'user') lastUser = item.text;
     if (item.kind === 'message' && item.role === 'error' && LOGIN_FAILURE.test(item.text)) {
@@ -611,6 +664,8 @@ function Row({ item, chat, roots, files }: { item: Exclude<TimelineItem, Step>; 
       );
     case 'lifecycle':
       return <p className="thread-life">{item.text}</p>;
+    case 'watch':
+      return <WatchMark item={item} />;
     case 'divider':
       return (
         <p className="thread-divider" role="separator">

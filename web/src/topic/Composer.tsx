@@ -12,6 +12,7 @@ import { lastProfile, profileDefaults, profileStyle, useContextRefresh, useProfi
 import { RESTART_COMMAND, useSlash } from './slash.js';
 import { AttachmentChip } from './timeline.js';
 import { useAttach } from './useAttach.js';
+import { WatcherStrip } from './WatcherStrip.js';
 
 const EFFORT_CHOICES = (['low', 'medium', 'high', 'xhigh', 'max'] as const).map((effort) => ({ value: effort, label: effort }));
 
@@ -152,6 +153,7 @@ export const Composer = forwardRef<
         }}
         {...handlers}
       >
+        <WatcherStrip chatId={chat.id} state={state} />
         {queued && (
           <div className="queue" role="status" aria-label="Queued message">
             <span>

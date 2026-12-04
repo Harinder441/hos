@@ -12,7 +12,7 @@ import {
   type AgentSink,
 } from '../adapters/agent-runtime.js';
 import { sleep, type Clock } from '../adapters/clock.js';
-import type { ContextSlice, TranscriptEntry, WindowReadings } from '../api/types.js';
+import type { ContextSlice, ShellEnd, TranscriptEntry, WindowReadings } from '../api/types.js';
 import type { Named } from '../naming.js';
 import { parseProgress, sectionRev } from '../work.js';
 import { callBus } from './bus-client.js';
@@ -38,7 +38,7 @@ export type ScriptStep =
     }
   | { afterMs?: number; bus: string; args?: Record<string, unknown>; agentId?: string }
   | { afterMs?: number; subagent: ScriptedSubagent }
-  | { afterMs?: number; shell: { taskId: string; description: string; done?: boolean } };
+  | { afterMs?: number; shell: { taskId: string; description: string; done?: boolean; finishMs?: number; status?: ShellEnd } };
 
 export interface ScriptedSubagent {
   type?: string;
@@ -106,6 +106,20 @@ export const echoScript: AgentScript = (input, _history, turn) => {
   if (url) return [{ tool: 'WebFetch', input: { url }, output: `page at ${url}` }, { delta: `Read ${url}.` }];
   const plan = /^plan (.+)$/.exec(input)?.[1];
   if (plan) return [{ delta: `Plan: ${plan}` }, { bus: 'propose_plan', args: { title: plan } }];
+  if (input === 'watch three') {
+    const shells = ['build', 'deploy', 'smoke test'].map((description, i): ScriptStep => ({ shell: { taskId: `w${randomUUID().slice(0, 8)}`, description, finishMs: 4000 + i * 1000, status: 'completed' } }));
+    return [...shells, { delta: 'Watching three. ' }, { afterMs: 8000, delta: 'All done.' }];
+  }
+  const watch = /^watch (.+)$/.exec(input)?.[1];
+  if (watch) {
+    const taskId = `w${randomUUID().slice(0, 8)}`;
+    return [
+      { tool: 'Bash', input: { command: 'sleep 3', description: watch, run_in_background: true }, output: `Command running in background with ID: ${taskId}.` },
+      { shell: { taskId, description: watch, finishMs: 3000, status: 'completed' } },
+      { delta: 'Watching. ' },
+      { afterMs: 6000, delta: 'Step done.' },
+    ];
+  }
   const background = /^background subagent (.+)$/.exec(input)?.[1];
   if (background) {
     const tools = [{ afterMs: 4000, tool: 'Read', input: { file_path: 'README.md' }, output: '# readme' }];
@@ -340,8 +354,11 @@ export class ScriptedAgentRuntime implements AgentRuntime {
           continue;
         }
         if ('shell' in step) {
-          sink.event({ type: 'shell.started', taskId: step.shell.taskId, description: step.shell.description });
-          if (step.shell.done) sink.event({ type: 'shell.finished', taskId: step.shell.taskId });
+          const { taskId, description, done, finishMs, status } = step.shell;
+          const finished = { type: 'shell.finished' as const, taskId, ...(status ? { status } : {}) };
+          sink.event({ type: 'shell.started', taskId, description });
+          if (done) sink.event(finished);
+          else if (finishMs !== undefined) void sleep(this.clock, finishMs).then(() => !stopped && sink.event(finished));
           continue;
         }
         if ('credits' in step) {
