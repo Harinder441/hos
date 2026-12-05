@@ -91,6 +91,8 @@ export interface SubscribeOptions {
 }
 
 export const SESSION_PROTOCOL = 'hos-session.';
+const SILENT_SOCKET_MS = 45_000;
+const SEND_TIMEOUT_MS = 20_000;
 
 export interface Authenticator {
   create(options: PublicKeyCredentialCreationOptionsJSON): Promise<RegistrationResponseJSON>;
@@ -276,7 +278,10 @@ export class HosClient {
   }
 
   async sendMessage(chatId: string, text: string, attachments?: string[]): Promise<void> {
-    await this.post(`/api/chats/${encodeURIComponent(chatId)}/messages`, { text, ...(attachments?.length ? { attachments } : {}) });
+    await this.request('POST', `/api/chats/${encodeURIComponent(chatId)}/messages`, { text, ...(attachments?.length ? { attachments } : {}) }, SEND_TIMEOUT_MS).catch((e: unknown) => {
+      if (e instanceof Error && e.name === 'TimeoutError') throw new Error(`No reply from hos in ${SEND_TIMEOUT_MS / 1000} s. Check the thread before sending again.`);
+      throw e;
+    });
   }
 
   async queueMessage(chatId: string, text: string): Promise<void> {
@@ -901,20 +906,24 @@ export class HosClient {
     let retryMs = 100;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let presence: string | undefined;
+    let heardAt = Date.now();
     const connect = () => {
       const url = new URL(`/api/events?since=${lastSeq}`, this.baseUrl);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       const current = this.webSocket(url);
       socket = current;
+      heardAt = Date.now();
       current.onopen = () => {
         retryMs = 100;
+        heardAt = Date.now();
         options.onStatus?.('live');
         if (presence) current.send(presence);
       };
       current.onmessage = (message) => {
+        heardAt = Date.now();
         const frame = JSON.parse(String(message.data)) as HosEvent | HosEvent[];
         for (const event of Array.isArray(frame) ? frame : [frame]) {
-          if (event.seq <= lastSeq) continue;
+          if (typeof event.seq !== 'number' || event.seq <= lastSeq) continue;
           lastSeq = event.seq;
           onEvent(event);
         }
@@ -926,18 +935,22 @@ export class HosClient {
         retryMs = Math.min(retryMs * 2, 2000);
       };
     };
+    const resume = () => {
+      if (closed) return;
+      clearTimeout(retry);
+      const stale = socket;
+      connect();
+      stale?.close();
+    };
     connect();
+    const watchdog = setInterval(() => {
+      if (socket?.readyState !== WebSocket.CLOSED && Date.now() - heardAt > SILENT_SOCKET_MS) resume();
+    }, SILENT_SOCKET_MS / 3);
     return {
       get lastSeq() {
         return lastSeq;
       },
-      resume() {
-        if (closed) return;
-        clearTimeout(retry);
-        const stale = socket;
-        connect();
-        stale?.close();
-      },
+      resume,
       presence(visible, focused) {
         presence = JSON.stringify({ type: 'presence', visible, focused });
         if (socket?.readyState === WebSocket.OPEN) socket.send(presence);
@@ -945,6 +958,7 @@ export class HosClient {
       close() {
         closed = true;
         clearTimeout(retry);
+        clearInterval(watchdog);
         socket?.close();
       },
     };
@@ -964,9 +978,10 @@ export class HosClient {
     return this.request('POST', path, body);
   }
 
-  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  async request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs?: number): Promise<T> {
     const response = await fetch(new URL(path, this.baseUrl), {
       method,
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
       headers: {
         ...this.options.headers,
         ...(this.sessionToken ? { authorization: `Bearer ${this.sessionToken}` } : {}),

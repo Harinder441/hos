@@ -5,6 +5,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { hostname } from 'node:os';
 import type { Duplex } from 'node:stream';
 import { extname, join, normalize, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { fromLoopback, type Identity, type Transport } from './adapters/transport.js';
 import { isProvider, type Provider, type ProviderKeys } from './adapters/provider-keys.js';
@@ -46,6 +47,9 @@ const CONTENT_TYPES: Record<string, string> = {
 export const BUS_PATH = '/bus';
 
 const CATCH_UP_FRAME = 500;
+const KEEPALIVE_MS = 20_000;
+const COMPRESSIBLE = new Set(['.js', '.css', '.json', '.svg', '.html']);
+const gzipped = new Map<string, Buffer>();
 const SLOW_REQUEST_MS = 500;
 
 function logSlow(what: string, ms: number): void {
@@ -831,7 +835,7 @@ export function createHttpServer(
       if (!(await transport.identify(req))) return sendJson(res, 401, { error: `unauthenticated: open hos through ${transport.name}` });
       return serveShared(services.files, shared[1]!, shared[2]!, res);
     }
-    if (!url.pathname.startsWith('/api/')) return serveStatic(webRoot, url.pathname, res, services?.webHost);
+    if (!url.pathname.startsWith('/api/')) return serveStatic(webRoot, url.pathname, res, services?.webHost, String(req.headers['accept-encoding'] ?? ''));
     try {
       if (req.method === 'GET' && url.pathname === '/api/doctor') {
         return sendJson(res, 200, { ...(await transport.doctor(port())), passkeys: passkeys.registeredOrigins() });
@@ -927,11 +931,21 @@ export function createHttpServer(
       for (let at = 0; at < caughtUp.length; at += CATCH_UP_FRAME) ws.send(JSON.stringify(caughtUp.slice(at, at + CATCH_UP_FRAME)));
       caughtUp = null;
       const unwatch = computer && services?.computers ? services.computers.watchOutbox(computer, (outbox) => ws.send(JSON.stringify({ outbox }))) : () => {};
+      let alive = true;
+      const keepalive = setInterval(() => {
+        if (!alive) return void ws.terminate();
+        alive = false;
+        ws.ping();
+        if (!computer) ws.send(JSON.stringify({ keepalive: true }));
+      }, KEEPALIVE_MS);
+      ws.on('pong', () => (alive = true));
       ws.on('message', (data) => {
+        alive = true;
         const active = computer ? null : presenceOf(String(data));
         if (active !== null) push.presence(ws, active);
       });
       ws.on('close', () => {
+        clearInterval(keepalive);
         unsubscribe();
         unwatch();
         push.presence(ws, false);
@@ -1344,7 +1358,7 @@ async function serveShared(files: HtmlFiles, token: string, rest: string, res: S
   createReadStream(file).pipe(res);
 }
 
-async function serveStatic(webRoot: string | undefined, pathname: string, res: ServerResponse, host = hostname().split('.')[0]!): Promise<void> {
+async function serveStatic(webRoot: string | undefined, pathname: string, res: ServerResponse, host = hostname().split('.')[0]!, acceptEncoding = ''): Promise<void> {
   if (!webRoot) return void res.writeHead(404).end();
   const root = normalize(webRoot + sep);
   let decoded: string;
@@ -1361,6 +1375,15 @@ async function serveStatic(webRoot: string | undefined, pathname: string, res: S
   const found = await stat(file).catch(() => null);
   if (!found?.isFile()) file = join(root, 'index.html');
   if (!(await stat(file).catch(() => null))?.isFile()) return void res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': CONTENT_TYPES[extname(file)] ?? 'application/octet-stream' });
-  createReadStream(file).pipe(res);
+  const type = CONTENT_TYPES[extname(file)] ?? 'application/octet-stream';
+  const hashed = found?.isFile() && file.startsWith(join(root, 'assets') + sep);
+  const caching = { 'cache-control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache' };
+  if (!hashed || !/gzip/.test(acceptEncoding) || !COMPRESSIBLE.has(extname(file))) {
+    res.writeHead(200, { 'content-type': type, ...caching });
+    return void createReadStream(file).pipe(res);
+  }
+  let body = gzipped.get(file);
+  if (!body) gzipped.set(file, (body = gzipSync(await readFile(file))));
+  res.writeHead(200, { 'content-type': type, ...caching, 'content-encoding': 'gzip', vary: 'accept-encoding', 'content-length': body.length });
+  res.end(body);
 }
