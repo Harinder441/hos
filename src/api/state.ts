@@ -62,6 +62,8 @@ export interface Shell {
   startedAt: number;
   endedAt?: number;
   midTurn?: boolean;
+  lastLine?: string;
+  lastLineAt?: number;
 }
 
 export interface Subagent {
@@ -367,6 +369,10 @@ function applyToRest(state: State, event: HosEvent): State {
         midTurn: IN_TURN.has(state.chats[event.chatId]?.state ?? 'idle'),
       };
       return { ...next, shells: { ...state.shells, [event.taskId]: ended } };
+    }
+    case 'shell.output': {
+      const shell = state.shells[event.taskId];
+      return shell ? { ...next, shells: { ...state.shells, [event.taskId]: { ...shell, lastLine: event.line, lastLineAt: event.ts } } } : next;
     }
     case 'subagent.started': {
       const subagent: Subagent = {

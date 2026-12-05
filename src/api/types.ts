@@ -584,6 +584,7 @@ export type EventBody =
     }
   | { type: 'shell.started'; chatId: string; taskId: string; description: string; toolUseId?: string; outputFile?: string }
   | { type: 'shell.finished'; chatId: string; taskId: string; status?: ShellEnd; reason?: 'restart'; summary?: string }
+  | { type: 'shell.output'; chatId: string; taskId: string; line: string; bytes: number }
   | {
       type: 'approval.requested';
       chatId: string | null;

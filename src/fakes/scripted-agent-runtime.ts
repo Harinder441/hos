@@ -38,7 +38,7 @@ export type ScriptStep =
     }
   | { afterMs?: number; bus: string; args?: Record<string, unknown>; agentId?: string }
   | { afterMs?: number; subagent: ScriptedSubagent }
-  | { afterMs?: number; shell: { taskId: string; description: string; done?: boolean; finishMs?: number; status?: ShellEnd } };
+  | { afterMs?: number; shell: { taskId: string; description: string; done?: boolean; finishMs?: number; status?: ShellEnd; lines?: string[] } };
 
 export interface ScriptedSubagent {
   type?: string;
@@ -110,6 +110,8 @@ export const echoScript: AgentScript = (input, _history, turn) => {
     const shells = ['build', 'deploy', 'smoke test'].map((description, i): ScriptStep => ({ shell: { taskId: `w${randomUUID().slice(0, 8)}`, description, finishMs: 4000 + i * 1000, status: 'completed' } }));
     return [...shells, { delta: 'Watching three. ' }, { afterMs: 8000, delta: 'All done.' }];
   }
+  const tail = /^watch log (.+)$/.exec(input)?.[1];
+  if (tail) return [{ shell: { taskId: `w${randomUUID().slice(0, 8)}`, description: tail, finishMs: 40_000, status: 'completed', lines: ['12:00:01 stage=build status=InProgress'] } }, { delta: 'Watching the log.' }];
   const watch = /^watch (.+)$/.exec(input)?.[1];
   if (watch) {
     const taskId = `w${randomUUID().slice(0, 8)}`;
@@ -236,6 +238,7 @@ export class ScriptedAgentRuntime implements AgentRuntime {
     if (spec.brainDir) sink.event({ type: 'context.loaded', ...(await brainContext(spec.brainDir)) });
     let turns = Promise.resolve();
     let stopped = false;
+    const outputs = new Map<string, { lines: string[]; reads: number }>();
     const runTurn = async (firstInput: string) => {
       if (stopped) return;
       const context = sink.beforeTurn();
@@ -354,7 +357,8 @@ export class ScriptedAgentRuntime implements AgentRuntime {
           continue;
         }
         if ('shell' in step) {
-          const { taskId, description, done, finishMs, status } = step.shell;
+          const { taskId, description, done, finishMs, status, lines } = step.shell;
+          if (lines) outputs.set(taskId, { lines, reads: 0 });
           const finished = { type: 'shell.finished' as const, taskId, ...(status ? { status } : {}) };
           sink.event({ type: 'shell.started', taskId, description });
           if (done) sink.event(finished);
@@ -402,6 +406,12 @@ export class ScriptedAgentRuntime implements AgentRuntime {
       nativeId,
       send(text) {
         turns = turns.then(() => runTurn(text));
+      },
+      taskOutput: async (taskId) => {
+        const shell = outputs.get(taskId);
+        if (!shell) return null;
+        const output = shell.lines.slice(0, ++shell.reads).map((line) => `${line}\n`).join('');
+        return { output, bytes: Buffer.byteLength(output) };
       },
       stop: async () => {
         stopped = true;

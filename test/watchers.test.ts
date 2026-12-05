@@ -12,6 +12,9 @@ const script: AgentScript = (input) => {
       { afterMs: 5_000, delta: 'Step done.' },
     ];
   }
+  if (input === 'watch the deploy') {
+    return [{ shell: { taskId: 't3', description: 'Tail the deploy log', finishMs: 50_000, status: 'completed', lines: ['stage=build', 'stage=build', '\u001b[32mstage=deploy\u001b[0m'] } }, { delta: 'Watching.' }];
+  }
   if (input === 'watch forever') return [{ shell: { taskId: 't2', description: 'Tail the deploy log' } }, { delta: 'Watching.' }];
   return [{ delta: 'Noted.' }];
 };
@@ -77,4 +80,29 @@ test('a background shell still running when its chat is stopped ends as killed',
   await stream.until((es) => es.some((e) => e.type === 'shell.finished'));
   expect(stream.events.find((e) => e.type === 'shell.finished')).toMatchObject({ taskId: 't2', status: 'killed' });
   expect((await hos.client.snapshot()).state.shells.t2).toMatchObject({ status: 'killed', midTurn: false });
+});
+
+test('a live background shell shows its last output line, read every 15 s and recorded only when it changes, until the shell ends', async () => {
+  const { hos, chatId } = await chat();
+  const stream = collect(hos.client);
+  await hos.client.sendMessage(chatId, 'watch the deploy');
+  await stream.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === chatId && e.state === 'idle'));
+  const outputs = () => stream.events.filter((e) => e.type === 'shell.output');
+
+  await hos.clock.advance(15_000);
+  await stream.until(() => outputs().length === 1);
+  expect(outputs()[0]).toMatchObject({ chatId, taskId: 't3', line: 'stage=build' });
+  expect((await hos.client.snapshot()).state.shells.t3).toMatchObject({ status: 'running', lastLine: 'stage=build', lastLineAt: outputs()[0]!.ts });
+
+  await hos.clock.advance(15_000);
+  await hos.clock.advance(15_000);
+  await stream.until(() => outputs().length === 2);
+  expect(outputs()[1]).toMatchObject({ taskId: 't3', line: 'stage=deploy' });
+  expect((await hos.client.snapshot()).state.shells.t3).toMatchObject({ lastLine: 'stage=deploy' });
+
+  await hos.clock.advance(5_000);
+  await stream.until((es) => es.some((e) => e.type === 'shell.finished'));
+  await hos.clock.advance(30_000);
+  expect(outputs()).toHaveLength(2);
+  expect((await hos.client.chatTimeline(chatId)).filter((item) => item.kind === 'watch')).toHaveLength(2);
 });

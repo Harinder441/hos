@@ -4677,6 +4677,22 @@ export class Hos {
     else live.delete(event.taskId);
     if (live.size) this.liveShells.set(chatId, live);
     else this.liveShells.delete(chatId);
+    if (event.type === 'shell.started') this.pollShell(chatId, event.taskId, event.outputFile, '');
+  }
+
+  private pollShell(chatId: string, taskId: string, outputFile: string | undefined, last: string): void {
+    this.clock.setTimeout(() => void this.readShell(chatId, taskId, outputFile, last).catch((error) => console.error('shell output read failed', error)), SHELL_POLL_MS);
+  }
+
+  private async readShell(chatId: string, taskId: string, outputFile: string | undefined, last: string): Promise<void> {
+    const live = () => this.liveShells.get(chatId)?.has(taskId) === true;
+    if (!live()) return;
+    const session = await this.sessions.get(chatId)?.catch(() => undefined);
+    const read = await session?.taskOutput?.(taskId, outputFile).catch(() => null);
+    if (!live()) return;
+    const line = read ? lastLine(read.output) : '';
+    if (read && line && line !== last) this.record({ type: 'shell.output', chatId, taskId, line, bytes: read.bytes });
+    this.pollShell(chatId, taskId, outputFile, line || last);
   }
 
   private noticeEndedShells(): void {
@@ -5593,6 +5609,9 @@ const CREATE_FETCH_TIMEOUT_MS = 30_000;
 const ORIGIN_HEAD_TIMEOUT_MS = 10_000;
 const FETCH_TIMEOUT_MS = 60_000;
 const SUBAGENT_SETTLE_MS = 5_000;
+const SHELL_POLL_MS = 15_000;
+const SHELL_LINE_CHARS = 200;
+const ANSI = /\x1b\[[0-9;?]*[A-Za-z]/g;
 const HANDOFF_RUN = 'Run handoff';
 const HANDOFF_SALVAGE = 'Salvage now';
 const CHEAPER_WORKER_MODEL = 'sonnet';
@@ -5609,6 +5628,11 @@ function isLive(state: ChatState): boolean {
 
 function isHalted(state: ChatState): boolean {
   return state === 'paused' || state === 'killed' || state === 'archived';
+}
+
+function lastLine(text: string): string {
+  const line = text.replace(ANSI, '').split(/[\r\n]+/).map((l) => l.trim()).filter(Boolean).at(-1) ?? '';
+  return line.length > SHELL_LINE_CHARS ? `${line.slice(0, SHELL_LINE_CHARS - 1)}…` : line;
 }
 
 function firstLine(text: string, max: number): string {

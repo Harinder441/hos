@@ -62,3 +62,21 @@ test('three background commands collapse to one line with the longest running ti
   await strip.getByRole('button', { name: /watching/ }).click();
   await expect(strip.locator('.wrow')).toHaveCount(0);
 });
+
+test('a running background command shows its last output line and how long ago it was read @phone', async ({ page }, info) => {
+  test.slow();
+  const { topicId } = await newTopic({ title: `watchers-log-${info.project.name}`, repo: tempGitRepo() });
+  const worker = await (await api()).createChat(topicId, { role: 'worker' });
+  await signIn(page);
+  await page.goto(topicHash(topicId, worker.id));
+
+  const pane = page.getByRole('main');
+  await pane.getByLabel('Message').fill('watch log backend pipeline');
+  await pane.getByRole('button', { name: 'Send' }).click();
+
+  const row = pane.getByRole('form', { name: 'Composer' }).getByRole('region', { name: 'Watching' }).locator('.wrow');
+  await expect(row.locator('.wout code')).toHaveText('12:00:01 stage=build status=InProgress', { timeout: 25_000 });
+  await expect(row.locator('.wout .age')).toHaveText(/^\ds ago$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath(`watcher-log-${info.project.name}.png`) });
+});

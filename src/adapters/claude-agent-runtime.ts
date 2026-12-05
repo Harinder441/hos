@@ -9,7 +9,7 @@ import {
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
 import { bundledClaude, claudeEnv } from './claude-bin.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,7 @@ import {
   type AgentRuntime,
   type AgentSession,
   type AgentSink,
+  type TaskOutput,
 } from './agent-runtime.js';
 
 export interface ClaudeRuntimeOptions {
@@ -36,9 +37,13 @@ const BUS_SERVER = 'hos';
 const BUS_CONNECT_MS = 10_000;
 const SKILL_LIST_MS = 10 * 60_000;
 const OUTPUT_FILE = /Output is being written to: ([^\n]+)/;
+const TAIL_BYTES = 8192;
 // The brain's auto-commit Stop hook exits on HOS_CHAT, since hos commits the brain itself (ADR 0010); every other hook keeps running.
 const HOS_CHAT_ENV = { HOS_CHAT: '1' } as const;
 const HIDDEN_TOOLS = ['Workflow', 'ScheduleWakeup', 'ShareOnboardingGuide', 'ReportFindings', 'ListAgents'];
+
+// SDK 0.3.323 has getTaskOutput at runtime but not on the Query type.
+type TaskOutputQuery = Query & { getTaskOutput(taskId: string): Promise<{ output: string; total_bytes: number }> };
 
 interface ContentBlock {
   type: string;
@@ -309,6 +314,11 @@ export class ClaudeAgentRuntime implements AgentRuntime {
       send(text) {
         input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null });
       },
+      async taskOutput(taskId, outputFile) {
+        const read = await (session as TaskOutputQuery).getTaskOutput(taskId).catch(() => null);
+        if (typeof read?.output === 'string') return { output: read.output, bytes: read.total_bytes };
+        return outputFile ? tail(outputFile) : null;
+      },
       stop,
     };
   }
@@ -357,6 +367,19 @@ const STRIP_SESSION_ENV = [
   'done; exec "$@"',
 ].join(' ');
 
+async function tail(file: string): Promise<TaskOutput | null> {
+  const handle = await open(file, 'r').catch(() => null);
+  if (!handle) return null;
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, TAIL_BYTES);
+    const { buffer } = await handle.read(Buffer.alloc(length), 0, length, size - length);
+    return { output: buffer.toString('utf8'), bytes: size };
+  } finally {
+    await handle.close();
+  }
+}
+
 async function busConnected(session: Query): Promise<boolean> {
   const deadline = Date.now() + BUS_CONNECT_MS;
   while (Date.now() < deadline) {
@@ -380,6 +403,7 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
   const shells = new Map<string, { description: string; toolUseId?: string; outputFile?: string; answered: boolean }>();
   const backgrounded = new Set<string>();
   const unanswered = new Set<string>();
+  let level = new Set<string>();
   const announce = (taskId: string) => {
     const shell = shells.get(taskId)!;
     unanswered.delete(taskId);
@@ -402,10 +426,15 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
       if (unanswered.has(taskId)) announce(taskId);
     }
   };
-  const shellFinished = (taskId: string, end: { status: ShellEnd; summary?: string | undefined }) => {
+  const shellFinished = (taskId: string, end: { status?: ShellEnd; summary?: string | undefined }) => {
     if (unanswered.has(taskId)) announce(taskId);
     shells.delete(taskId);
-    if (backgrounded.delete(taskId)) sink.event({ type: 'shell.finished', taskId, status: end.status, ...(end.summary ? { summary: end.summary } : {}) });
+    if (backgrounded.delete(taskId)) sink.event({ type: 'shell.finished', taskId, ...(end.status ? { status: end.status } : {}), ...(end.summary ? { summary: end.summary } : {}) });
+  };
+  const levelChanged = (taskIds: string[]) => {
+    const next = new Set(taskIds);
+    for (const taskId of level) if (!next.has(taskId) && shells.has(taskId)) shellFinished(taskId, {});
+    level = next;
   };
   const finished = new Set<string>();
   const finish = (toolUseId: string, event: Omit<Extract<AgentEvent, { type: 'subagent.finished' }>, 'type' | 'toolUseId'>) => {
@@ -495,6 +524,7 @@ function translator(sink: AgentSink): (message: SDKMessage) => void {
         return;
       case 'system':
         if (message.subtype === 'compact_boundary') sink.event({ type: 'context.compacted' });
+        if (message.subtype === 'background_tasks_changed') return levelChanged(message.tasks.map((task) => task.task_id));
         if (message.subtype === 'task_started' && message.task_type === 'local_bash' && !message.ambient && !message.skip_transcript) {
           shells.set(message.task_id, { description: message.description, ...(message.tool_use_id ? { toolUseId: message.tool_use_id } : {}), answered: false });
           if (message.is_backgrounded) shellStarted(message.task_id);

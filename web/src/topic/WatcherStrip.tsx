@@ -21,6 +21,12 @@ function Row({ shell, now }: { shell: Watcher; now: number }) {
       <span className="desc">{shell.description}</span>
       <span className="took">{elapsed((shell.endedAt ?? now) - shell.startedAt)}</span>
       <span className={`st ${tone}`}>{status}</span>
+      {shell.lastLine && (
+        <span className="wout" title={shell.lastLine}>
+          <code>{shell.lastLine}</code>
+          {shell.status === 'running' && shell.lastLineAt !== undefined && <span className="age">{elapsed(now - shell.lastLineAt)} ago</span>}
+        </span>
+      )}
       {told && <span className="wnote">{told}</span>}
     </div>
   );

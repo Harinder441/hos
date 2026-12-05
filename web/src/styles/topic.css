@@ -1436,6 +1436,26 @@
   color: var(--ink);
 }
 
+.wout {
+  grid-column: 2 / -1;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wout code {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--code);
+  color: var(--ink);
+}
+
+.wout .age {
+  flex: none;
+}
+
 .wmark {
   display: flex;
   gap: 8px;

@@ -91,7 +91,13 @@ export interface AgentSession {
   readonly nativeId: string;
   send(text: string): void;
   setMode?(mode: ChatMode): Promise<void>;
+  taskOutput?(taskId: string, outputFile?: string): Promise<TaskOutput | null>;
   stop(): Promise<void>;
+}
+
+export interface TaskOutput {
+  output: string;
+  bytes: number;
 }
 
 export interface AgentRuntime {

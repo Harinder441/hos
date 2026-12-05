@@ -952,7 +952,7 @@ export class Store {
   pruneArchivedDetail(before: number): number {
     return this.db
       .prepare(
-        `DELETE FROM events WHERE type IN ('thinking.delta', 'thinking.completed', 'subagent.progress', 'approval.policy')
+        `DELETE FROM events WHERE type IN ('thinking.delta', 'thinking.completed', 'subagent.progress', 'shell.output', 'approval.policy')
          AND chat_id IN (SELECT c.id FROM chats c JOIN topics t ON t.id = c.topic_id WHERE t.state = 'archived' AND COALESCE(t.last_activity_at, t.created_at) < ?)`,
       )
       .run(before).changes;
@@ -962,7 +962,7 @@ export class Store {
     const rows = this.db
       .prepare(
         `SELECT seq, ts, body FROM events WHERE chat_id = ? AND seq > ?
-         AND type NOT LIKE '%.delta' AND type NOT IN ('subagent.progress', 'approval.policy') ORDER BY seq LIMIT ?`,
+         AND type NOT LIKE '%.delta' AND type NOT IN ('subagent.progress', 'shell.output', 'approval.policy') ORDER BY seq LIMIT ?`,
       )
       .all(chatId, after, limit) as Array<{ seq: number; ts: number; body: string }>;
     return {
@@ -985,7 +985,7 @@ export class Store {
 
   chatEvents(chatId: string): HosEvent[] {
     const rows = this.db
-      .prepare('SELECT seq, ts, body FROM events WHERE chat_id = ? ORDER BY seq')
+      .prepare("SELECT seq, ts, body FROM events WHERE chat_id = ? AND type != 'shell.output' ORDER BY seq")
       .all(chatId) as Array<{ seq: number; ts: number; body: string }>;
     return rows.map((row) => ({ ...(JSON.parse(row.body) as EventBody), seq: row.seq, ts: row.ts }));
   }
