@@ -10,6 +10,8 @@ import { SNAG_KINDS, type CommentAuthor, type NewSnag, type ResolvedState, type 
 
 const TEXT_MAX = 20_000;
 const FILES_MAX = 10;
+// The desk push asks for the summary every minute; recounting means fetching the whole list from the snag store.
+export const SUMMARY_MAX_AGE_MS = 30 * 60_000;
 // A note "carries a commit ref" when it names a git sha (7-40 hex) — enough to trace the fix (H9).
 export const COMMIT_REF = /\b[0-9a-f]{7,40}\b/i;
 const IMAGE_TYPES: Record<string, string> = {
@@ -21,11 +23,14 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 
 export class Snags {
+  private counted: { at: number; open: number; openContext: number; total: number } | null = null;
+
   constructor(
     private readonly store: SnagSource,
     private readonly files: SnagFiles,
     private readonly brainDir: string | undefined,
     private readonly hos: Hos,
+    private readonly now: () => number = Date.now,
     private readonly log: (line: string) => void = console.error,
   ) {}
 
@@ -35,14 +40,21 @@ export class Snags {
 
   async list(filter: SnagFilter = 'all'): Promise<Snag[]> {
     // "resolved" covers every closed state (resolved, wontfix, not-reproduced), so the filter is open vs not-open (H9).
-    const all = (await this.store.list()).map((row) => this.toSnag(row));
+    const rows = await this.store.list();
+    this.count(rows);
+    const all = rows.map((row) => this.toSnag(row));
     return filter === 'all' ? all : all.filter((snag) => (filter === 'open') === (snag.state === 'open'));
   }
 
   async summary(): Promise<SnagSummary> {
-    const all = await this.store.list();
-    const open = all.filter((row) => row.state === 'open');
-    return { open: open.length, openContext: open.filter((row) => row.kind === 'context').length, total: all.length, label: this.store.label, ...this.store.status() };
+    const fresh = this.counted && this.now() - this.counted.at < SUMMARY_MAX_AGE_MS ? this.counted : this.count(await this.store.list());
+    return { open: fresh.open, openContext: fresh.openContext, total: fresh.total, label: this.store.label, ...this.store.status() };
+  }
+
+  private count(rows: SnagRecord[]): NonNullable<Snags['counted']> {
+    const open = rows.filter((row) => row.state === 'open');
+    this.counted = { at: this.now(), open: open.length, openContext: open.filter((row) => row.kind === 'context').length, total: rows.length };
+    return this.counted;
   }
 
   async get(ref: string): Promise<Snag> {
@@ -74,6 +86,7 @@ export class Snags {
     const topicId = typeof input.topicId === 'string' && input.topicId ? input.topicId : chatId && this.hos.chatTopic(chatId).id;
     const context = topicId ? this.hos.snagContext(topicId, chatId) : null;
     const row = await this.store.add({ kind: input.kind, text, created_by: by, source_host: sourceHost(), context }, decoded);
+    this.counted = null;
     return this.toSnag(row);
   }
 
@@ -111,6 +124,7 @@ export class Snags {
     const id = snagId(ref);
     const snag = this.toSnag(await this.store.find(id));
     await this.store.change(id, { type: 'delete' });
+    this.counted = null;
     return { deleted: snag.ref };
   }
 
@@ -140,7 +154,9 @@ export class Snags {
   }
 
   private async change(ref: string, change: SnagChange): Promise<Snag> {
-    return this.toSnag((await this.store.change(snagId(ref), change))!);
+    const row = await this.store.change(snagId(ref), change);
+    this.counted = null;
+    return this.toSnag(row!);
   }
 
   private async link(snag: Snag, topicId: string, chatId: string): Promise<SnagLink> {

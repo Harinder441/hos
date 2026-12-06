@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { runKit } from '../src/plugins/kit.js';
@@ -128,6 +128,62 @@ test('a plug-in from the brain replaces the built-in source for its kinds, feeds
   expect(now.now?.current?.label).toBe('Deep work');
   expect(JSON.parse(readFileSync(pushed, 'utf8'))).toMatchObject({ screen: { waiting: [], running: [], open_snags: 0 }, options: { account: 'test' } });
   expect((await hos.client.doctorChecks()).find((c) => c.id === 'plugin:fake.mjs')).toMatchObject({ status: 'ok', detail: 'fake.mjs provides tasks, calendar, notifier' });
+});
+
+const COUNTED_SNAGS = `
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+export default {
+  name: 'counted',
+  apiVersion: 1,
+  register(host) {
+    const rows = [];
+    let lists = 0;
+    const save = (screen) => { mkdirSync(host.dataDir, { recursive: true }); writeFileSync(join(host.dataDir, 'seen.json'), JSON.stringify({ lists, open_snags: screen?.open_snags })); };
+    const row = (ref, snag) => ({ ref, state: 'open', files: [], links: [], comments: [], created_at: new Date(host.now()).toISOString(), ...snag });
+    host.provide({
+      kind: 'snags', version: 1, label: 'Counted',
+      status() { return { offline: false, queued: 0 }; },
+      async list() { lists++; return rows; },
+      async get(ref) { return rows.find((r) => r.ref === ref); },
+      async find(ref) { return rows.find((r) => r.ref === ref); },
+      async add(snag) { const added = row(rows.length + 1, snag); rows.push(added); return added; },
+      async change(ref, change) { const found = rows.find((r) => r.ref === ref); if (change.type === 'resolve') found.state = change.state; return found; },
+      async comment(ref) { return rows.find((r) => r.ref === ref); },
+      async localFile() { return ''; },
+    });
+    host.provide({ kind: 'notifier', version: 1, label: 'Counted desk', async push(screen) { save(screen); } });
+    globalThis.countedSnags = { outside: (snag) => rows.push(row(rows.length + 1, snag)) };
+  },
+};
+`;
+
+test('the every-minute desk push counts snags from a cache: the store lists them at most every 30 min, and a snag added through hos shows at once', async () => {
+  const brain = await brainWith({ 'counted.mjs': COUNTED_SNAGS }, 'plugins: [counted.mjs]\n');
+  const hos = await startTestDaemon({ brainDir: brain });
+  const snags = new SnagsClient(hos.client);
+  const seen = join(hos.dataDir, 'plugins', 'counted', 'seen.json');
+  const pushed = async (minutes: number) => {
+    for (let i = 0; i < minutes; i++) {
+      rmSync(seen, { force: true });
+      await hos.clock.advance(60_000);
+      for (let n = 0; n < 100 && !existsSync(seen); n++) await new Promise((r) => setTimeout(r, 20));
+    }
+    return JSON.parse(readFileSync(seen, 'utf8')) as { lists: number; open_snags: number };
+  };
+
+  await snags.add({ kind: 'fix', text: 'Composer loses focus' });
+  const first = await pushed(10);
+  (globalThis as { countedSnags?: { outside: (snag: object) => void } }).countedSnags!.outside({ kind: 'fix', text: 'Added in the store directly', created_by: 'elsewhere' });
+  const unseen = await pushed(5);
+  await snags.add({ kind: 'idea', text: 'Added through hos' });
+  const added = await pushed(1);
+  const later = await pushed(31);
+
+  expect(first).toEqual({ lists: 1, open_snags: 1 });
+  expect(unseen).toEqual({ lists: 1, open_snags: 1 });
+  expect(added).toEqual({ lists: 2, open_snags: 3 });
+  expect(later.lists).toBe(3);
 });
 
 test('a plug-in that fails to load shows in the doctor and never stops hos from starting', async () => {

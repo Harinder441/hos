@@ -247,7 +247,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
   const passkeys = new Passkeys(store, adapters.clock, config.dataDir);
   const homeAlerts = new HomeAlerts(store, adapters.clock);
   const snagProvider = loaded.sources.all().find((provided) => provided.source === sources.snags)!;
-  const snags = new Snags(sources.snags!, snagFiles(config.brainDir ?? null, console.error, snagSpace(snagProvider.plugin, snagProvider.builtIn)), config.brainDir, hos);
+  const snags = new Snags(sources.snags!, snagFiles(config.brainDir ?? null, console.error, snagSpace(snagProvider.plugin, snagProvider.builtIn)), config.brainDir, hos, () => adapters.clock.now());
   snagsReady = snags;
   const { token: bridgeToken, file: bridgeTokenFile } = codeViewToken(config.dataDir);
   const desk = () => deskScreen(hos, store, snags, adapters.clock.now());
