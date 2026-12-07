@@ -14,7 +14,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { TranscriptEntry } from '../../api/types.js';
 import type { AgentChatSpec, AgentRuntime, AgentSession, AgentSink } from '../../adapters/agent-runtime.js';
-import { ANTHROPIC_KEY_MISSING, type ProviderKeys } from '../../adapters/provider-keys.js';
+import { ANTHROPIC_KEY_MISSING, keyMissing, providerOf, type ProviderKeys } from '../../adapters/provider-keys.js';
 import { HosError } from '../../core.js';
 import { memoryFiles } from '../acp/runtime.js';
 import { gateTool } from '../gate.js';
@@ -100,14 +100,15 @@ export class PiAgentRuntime implements AgentRuntime {
   }
 
   async start(spec: AgentChatSpec, sink: AgentSink): Promise<AgentSession> {
-    const key = await this.options.keys.get('anthropic');
-    if (!key) throw new HosError(409, PI_KEY_MISSING);
+    const modelId = spec.model ?? PI_DEFAULT_MODEL;
+    const provider = providerOf(modelId);
+    const key = await this.options.keys.get(provider);
+    if (!key) throw new HosError(409, keyMissing(provider));
     const runtime = await this.models();
     const { createAgentSession, createBashToolDefinition, DefaultResourceLoader, SettingsManager } = await loadPi();
-    await runtime.setRuntimeApiKey('anthropic', key);
-    const modelId = spec.model ?? PI_DEFAULT_MODEL;
-    const model = runtime.getModel('anthropic', modelId);
-    if (!model) throw new HosError(400, `Pi has no model anthropic/${modelId}`);
+    await runtime.setRuntimeApiKey(provider, key);
+    const model = runtime.getModel(provider, modelId);
+    if (!model) throw new HosError(400, `Pi has no model ${provider}/${modelId}`);
     await mkdir(this.agentDir, { recursive: true, mode: 0o700 });
     await mkdir(this.sessionDir, { recursive: true, mode: 0o700 });
 

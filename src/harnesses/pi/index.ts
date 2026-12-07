@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ModelsConfig, StatusItem } from '../../api/types.js';
-import { UnavailableProviderKeys, type ProviderKeys } from '../../adapters/provider-keys.js';
+import { GEMINI_MODELS, keysSet, UnavailableProviderKeys, type ProviderKeys } from '../../adapters/provider-keys.js';
 import { startFakeAnthropic, type FakeAnthropic } from '../../fakes/fake-anthropic.js';
 import { NO_FEATURES, type Harness } from '../harness.js';
 import { PI_DEFAULT_MODEL, PI_KEY_MISSING, PiAgentRuntime } from './runtime.js';
@@ -18,6 +18,7 @@ export const PI_MODELS: ModelsConfig = {
     { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
     { id: 'claude-opus-5-5', label: 'Opus 5.5' },
     { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+    ...GEMINI_MODELS,
   ],
 };
 
@@ -43,7 +44,9 @@ export async function piDoctor(keys: ProviderKeys, installed: string | null = in
       ? { id: 'harness:pi:key', label: 'Pi key', status: 'off', detail: 'not available on this computer: provider keys are stored on the Mac only for now' }
       : await keys.status().then(
           (status): StatusItem =>
-            status.anthropic ? { id: 'harness:pi:key', label: 'Pi key', status: 'ok', detail: 'set' } : { id: 'harness:pi:key', label: 'Pi key', status: 'warn', detail: 'not set', fix: PI_KEY_MISSING },
+            status.anthropic || status.google
+              ? { id: 'harness:pi:key', label: 'Pi key', status: 'ok', detail: keysSet(status) }
+              : { id: 'harness:pi:key', label: 'Pi key', status: 'warn', detail: 'not set', fix: PI_KEY_MISSING },
           (): StatusItem => ({ id: 'harness:pi:key', label: 'Pi key', status: 'warn', detail: 'could not read the Keychain' }),
         );
   const version: StatusItem =

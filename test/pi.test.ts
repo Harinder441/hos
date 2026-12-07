@@ -8,7 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { HosEvent } from '../src/api/types.js';
 import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
 import { startFakeAnthropic, type FakeAnthropic, type FakeScript } from '../src/fakes/fake-anthropic.js';
-import { UnavailableProviderKeys } from '../src/adapters/provider-keys.js';
+import { GOOGLE_KEY_MISSING, UnavailableProviderKeys } from '../src/adapters/provider-keys.js';
 import { piDoctor, piHarness, PI_VERSION } from '../src/harnesses/pi/index.js';
 import { PI_KEY_MISSING } from '../src/harnesses/pi/runtime.js';
 import { contractModelScript, leakCheck, runContractScenario } from './contract.js';
@@ -156,14 +156,29 @@ test('without a key a Pi chat is refused when it starts, with where to set the k
   expect(model.requests).toEqual([]);
 });
 
+test('a Gemini model on Pi needs the Google key: with only the Anthropic key set it is refused at start with where to set the Google key', async () => {
+  const model = await startFakeAnthropic(() => ({ text: 'never' }));
+  cleanupLater(() => model.stop());
+  const dataDir = await tempDir('hos-data-');
+  const keys = new FakeProviderKeys({ anthropic: sentinel() });
+  const hos = await startTestDaemon({ brainDir: await brain(), dataDir, extraHarnesses: [piHarness({ keys, dataDir, baseUrl: model.baseUrl })] });
+  const project = await hos.client.createProject(await tempGitRepo());
+  const topic = await newTopic(hos.client, project.id, 'pi');
+
+  await expect(hos.client.createChat(topic.id, { agent: 'pi', model: 'gemini-4-neon' })).rejects.toMatchObject({ status: 409, message: expect.stringContaining(GOOGLE_KEY_MISSING) });
+  expect(keys.calls).toContain('get google');
+  expect(model.requests).toEqual([]);
+});
+
 test('the Pi doctor rows say whether the key is set from the store, never the value, and check the installed Pi version', async () => {
   const key = sentinel();
   const rows = await piDoctor(new FakeProviderKeys({ anthropic: key }), PI_VERSION);
   expect(rows).toEqual([
-    { id: 'harness:pi:key', label: 'Pi key', status: 'ok', detail: 'set' },
+    { id: 'harness:pi:key', label: 'Pi key', status: 'ok', detail: 'Anthropic key set' },
     { id: 'harness:pi:version', label: 'Pi version', status: 'ok', detail: PI_VERSION },
   ]);
   expect(JSON.stringify(rows)).not.toContain(key);
+  expect((await piDoctor(new FakeProviderKeys({ google: key }), PI_VERSION))[0]).toMatchObject({ status: 'ok', detail: 'Google key set' });
   expect((await piDoctor(new FakeProviderKeys(), '1.6.0')).map((row) => [row.status, row.detail])).toEqual([
     ['warn', 'not set'],
     ['warn', `installed 1.6.0, hos is built for ${PI_VERSION}`],

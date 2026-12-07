@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, expect, test } from 'vitest';
 import { startFakeAnthropic, type FakeAnthropic } from '../src/fakes/fake-anthropic.js';
 import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
@@ -113,6 +115,64 @@ test('only POST /v1/messages and /v1/messages/count_tokens are forwarded; any ot
     ['POST', '/v1/messages/count_tokens'],
     ['POST', '/v1/messages'],
   ]);
+});
+
+async function fakeGoogle() {
+  const seen: Array<{ method: string; url: string; key: string | undefined; auth: string | undefined }> = [];
+  const server = createServer((req, res) => {
+    seen.push({ method: req.method ?? '', url: req.url ?? '', key: req.headers['x-goog-api-key'] as string | undefined, auth: req.headers.authorization });
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.end('data: {"candidates":[{"content":{"parts":[{"text":"gemini ok"}]}}]}\n\n');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  closers.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  return { seen, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
+}
+
+test('the Google route swaps the dummy key for the stored Google key, drops a ?key= param, and forwards only generateContent calls', async () => {
+  const google = 'AIza' + 'hos-sentinel-' + randomBytes(10).toString('hex');
+  const upstream = await fakeGoogle();
+  const keys = new FakeProviderKeys({ anthropic: sentinel(), google });
+  const proxy = new KeyProxy({ keys, upstream: 'http://127.0.0.1:9', googleUpstream: upstream.url });
+  closers.push(() => proxy.close());
+  const lease = await proxy.register('chat-g');
+  expect(lease.googleUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/google\/[0-9a-f]{48}$/);
+  expect(lease.googleUrl.split('/').at(-1)).toBe(lease.baseUrl.split('/').at(-1));
+  const call = (method: string, path: string) =>
+    fetch(`${lease.googleUrl}${path}`, { method, headers: { 'x-goog-api-key': 'hos-proxy-dummy', 'content-type': 'application/json' }, ...(method === 'GET' ? {} : { body: '{}' }) });
+
+  const answer = await call('POST', '/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse&key=leaked');
+  expect(answer.status).toBe(200);
+  expect(await answer.text()).toContain('gemini ok');
+  expect(upstream.seen).toEqual([{ method: 'POST', url: '/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse', key: google, auth: undefined }]);
+
+  for (const [method, path] of [
+    ['GET', '/v1beta/models'],
+    ['POST', '/v1beta/files'],
+    ['POST', '/v1beta/models/gemini-4-neon:batchGenerateContent'],
+    ['POST', '/v1beta/models/../files:generateContent'],
+    ['POST', '/v1beta/tunedModels/x:generateContent'],
+  ] as const) {
+    const refused = await call(method, path);
+    expect([method, path, refused.status]).toEqual([method, path, 403]);
+  }
+  expect(upstream.seen).toHaveLength(1);
+  expect((await call('POST', '/v1beta/models/gemini-4-neon:countTokens')).status).toBe(200);
+  expect(keys.calls.filter((c) => c.startsWith('get'))).toEqual(['get google']);
+
+  lease.revoke();
+  expect((await call('POST', '/v1beta/models/gemini-4-neon:generateContent')).status).toBe(401);
+});
+
+test('a chat with no Google key gets 401 on the Google route and nothing reaches Google', async () => {
+  const upstream = await fakeGoogle();
+  const proxy = new KeyProxy({ keys: new FakeProviderKeys({ anthropic: sentinel() }), googleUpstream: upstream.url });
+  closers.push(() => proxy.close());
+  const lease = await proxy.register('chat-g');
+  const answer = await fetch(`${lease.googleUrl}/v1beta/models/gemini-4-neon:generateContent`, { method: 'POST', body: '{}' });
+  expect(answer.status).toBe(401);
+  expect(await answer.json()).toMatchObject({ error: { code: 401, status: 'UNAUTHENTICATED', message: expect.stringContaining('no Google key') } });
+  expect(upstream.seen).toEqual([]);
 });
 
 test('the key is read from the store once per lease and dropped on revoke, so a new lease reads it again', async () => {

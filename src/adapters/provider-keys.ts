@@ -4,9 +4,21 @@ import { HosError } from '../core.js';
 
 const run = promisify(execFile);
 
-export type Provider = 'anthropic';
+export type Provider = 'anthropic' | 'google';
 
-export const PROVIDERS: Provider[] = ['anthropic'];
+export const PROVIDERS: Provider[] = ['anthropic', 'google'];
+
+export const GEMINI_MODELS = [
+  { id: 'gemini-4-neon', label: 'Gemini 4 Neon' },
+  { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen' },
+  { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon' },
+  { id: 'gemini-4-argon', label: 'Gemini 4 Argon' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+];
+
+export function providerOf(model: string): Provider {
+  return model.startsWith('gemini-') ? 'google' : 'anthropic';
+}
 
 export interface ProviderKeys {
   status(): Promise<Record<Provider, boolean>>;
@@ -113,6 +125,16 @@ export class KeychainProviderKeys implements ProviderKeys {
 
 export const KEYS_UNAVAILABLE = 'provider keys are stored on the Mac only for now';
 export const ANTHROPIC_KEY_MISSING = 'set the Anthropic key in Settings → Provider keys';
+export const GOOGLE_KEY_MISSING = 'set the Google key in Settings → Provider keys';
+
+export function keyMissing(provider: Provider): string {
+  return provider === 'google' ? GOOGLE_KEY_MISSING : ANTHROPIC_KEY_MISSING;
+}
+
+export function keysSet(status: Record<Provider, boolean>): string {
+  const names = [status.anthropic && 'Anthropic', status.google && 'Google'].filter(Boolean);
+  return `${names.join(' and ')} key set`;
+}
 
 export class UnavailableProviderKeys implements ProviderKeys {
   async status(): Promise<Record<Provider, boolean>> {

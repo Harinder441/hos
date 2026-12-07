@@ -26,7 +26,8 @@ whether you are signed in. That is all it does with it.
 
 ## Provider keys
 
-The Pi and OpenCode harnesses run on a provider's API (Anthropic for now), so they need a key. You enter it once in
+The Pi and OpenCode harnesses run on a provider's API (Anthropic for Claude models, Google for Gemini models), so they
+need a key for each provider you use. You enter it once in
 **Settings → Provider keys**; hos never shows it again, only `set` or `not set`, and Clear removes it.
 
 - hos keeps the key in the macOS Keychain (service `hos.provider-key`). It writes it through `security -i` on stdin,
@@ -37,8 +38,9 @@ The Pi and OpenCode harnesses run on a provider's API (Anthropic for now), so th
 - **Pi** runs inside the hos daemon, and hos hands it the key in memory when a chat starts. Pi never writes it to
   its own auth file.
 - **OpenCode** never sees the key. Its server gets a dummy key and talks to a loopback proxy in the hos daemon, which
-  adds the real key and forwards only `POST /v1/messages` and `POST /v1/messages/count_tokens` to Anthropic. Every
-  other path is refused, and the chat's proxy address stops working when the chat stops.
+  adds the real key and forwards only `POST /v1/messages` and `POST /v1/messages/count_tokens` to Anthropic, and only
+  `POST /v1beta/models/<model>:generateContent`, `:streamGenerateContent` and `:countTokens` to Google. Every other
+  path is refused, and the chat's proxy address stops working when the chat stops.
 - hos's tool gate refuses any shell command that names the key's Keychain item or tries to dump the Keychain, so a
   chat can't simply read the key back. A deliberately disguised command could still reach it, as with any Keychain
   item your user account can read.

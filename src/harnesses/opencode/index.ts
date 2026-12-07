@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import type { StatusItem } from '../../api/types.js';
-import { UnavailableProviderKeys, type ProviderKeys } from '../../adapters/provider-keys.js';
+import { keysSet, UnavailableProviderKeys, type ProviderKeys } from '../../adapters/provider-keys.js';
 import { startFakeAnthropic, type FakeAnthropic } from '../../fakes/fake-anthropic.js';
 import { NO_FEATURES, type Harness } from '../harness.js';
 import { KeyProxy } from '../key-proxy.js';
@@ -59,9 +59,9 @@ export async function openCodeDoctor(keys: ProviderKeys, binary: string, root: s
       ? { id: 'harness:opencode:key', label: 'OpenCode key', status: 'off', detail: 'not available on this computer: provider keys are stored on the Mac only for now' }
       : await keys.status().then(
           (status): StatusItem =>
-            status.anthropic
-              ? { id: 'harness:opencode:key', label: 'OpenCode key', status: 'ok', detail: 'Anthropic key set' }
-              : { id: 'harness:opencode:key', label: 'OpenCode key', status: 'warn', detail: 'no Anthropic key set', fix: 'Settings > Provider keys' },
+            status.anthropic || status.google
+              ? { id: 'harness:opencode:key', label: 'OpenCode key', status: 'ok', detail: keysSet(status) }
+              : { id: 'harness:opencode:key', label: 'OpenCode key', status: 'warn', detail: 'no Anthropic or Google key set', fix: 'Settings > Provider keys' },
           (): StatusItem => ({ id: 'harness:opencode:key', label: 'OpenCode key', status: 'warn', detail: 'could not read the Keychain' }),
         );
   const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? root, XDG_DATA_HOME: join(root, 'doctor', 'data'), XDG_STATE_HOME: join(root, 'doctor', 'state'), XDG_CACHE_HOME: join(root, 'cache'), XDG_CONFIG_HOME: join(root, 'config') };

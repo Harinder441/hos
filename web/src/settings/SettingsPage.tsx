@@ -199,12 +199,26 @@ function Rows({ section }: { section: SettingsSection }) {
   );
 }
 
+const KEY_FORMS = [
+  { provider: 'anthropic', label: 'Anthropic API key', placeholder: 'sk-ant-…' },
+  { provider: 'google', label: 'Google API key', placeholder: 'from Google AI Studio' },
+];
+
 function ProviderKeys({ section, onChanged }: { section: SettingsSection; onChanged: () => void }) {
+  if (section.settings.find((s) => s.key === 'Anthropic API key')?.value === 'not available on this computer') return null;
+  return (
+    <>
+      {KEY_FORMS.map((form) => (
+        <ProviderKeyForm key={form.provider} {...form} state={section.settings.find((s) => s.key === form.label)?.value} onChanged={onChanged} />
+      ))}
+    </>
+  );
+}
+
+function ProviderKeyForm({ provider, label, placeholder, state, onChanged }: { provider: string; label: string; placeholder: string; state: string | undefined; onChanged: () => void }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const state = section.settings.find((s) => s.key === 'Anthropic API key')?.value;
-  if (state === 'not available on this computer') return null;
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(undefined);
@@ -220,13 +234,13 @@ function ProviderKeys({ section, onChanged }: { section: SettingsSection; onChan
   };
   const save = (e: FormEvent) => {
     e.preventDefault();
-    if (value.trim()) void act(() => client.setProviderKey('anthropic', value.trim()));
+    if (value.trim()) void act(() => client.setProviderKey(provider, value.trim()));
   };
   return (
-    <form className="computer-card computer-add provider-key" aria-label="Save the Anthropic API key" onSubmit={save}>
+    <form className="computer-card computer-add provider-key" aria-label={`Save the ${label}`} onSubmit={save}>
       <label>
-        Anthropic API key
-        <input type="password" autoComplete="off" spellCheck={false} value={value} placeholder={state === 'set' ? 'set; paste a new key to replace it' : 'sk-ant-…'} disabled={busy} onChange={(e) => setValue(e.target.value)} />
+        {label}
+        <input type="password" autoComplete="off" spellCheck={false} value={value} placeholder={state === 'set' ? 'set; paste a new key to replace it' : placeholder} disabled={busy} onChange={(e) => setValue(e.target.value)} />
       </label>
       {error && (
         <p className="error-text" role="alert">
@@ -237,7 +251,7 @@ function ProviderKeys({ section, onChanged }: { section: SettingsSection; onChan
         <button type="submit" className="btn go" disabled={busy || !value.trim()}>
           Save
         </button>
-        <button type="button" className="btn" disabled={busy || state !== 'set'} onClick={() => void act(() => client.clearProviderKey('anthropic'))}>
+        <button type="button" className="btn" disabled={busy || state !== 'set'} onClick={() => void act(() => client.clearProviderKey(provider))}>
           Clear
         </button>
       </div>

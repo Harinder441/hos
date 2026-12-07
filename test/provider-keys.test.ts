@@ -40,16 +40,16 @@ test('the Anthropic key goes from not set to set and back after a clear, and the
   const value = sentinel();
   const row = async () => (await hos.client.settings()).sections.find((s) => s.id === 'keys')!.settings.find((s) => s.key === 'Anthropic API key')!.value;
 
-  expect(await hos.client.providerKeys()).toEqual({ anthropic: 'not set' });
+  expect(await hos.client.providerKeys()).toEqual({ anthropic: 'not set', google: 'not set' });
   expect(await row()).toBe('not set');
 
   const saved = await put(hos, 'anthropic', { value });
-  expect(saved).toEqual({ status: 201, text: JSON.stringify({ anthropic: 'set' }) });
+  expect(saved).toEqual({ status: 201, text: JSON.stringify({ anthropic: 'set', google: 'not set' }) });
   expect(await keys.get('anthropic')).toBe(value);
-  expect(await hos.client.providerKeys()).toEqual({ anthropic: 'set' });
+  expect(await hos.client.providerKeys()).toEqual({ anthropic: 'set', google: 'not set' });
   expect(await row()).toBe('set');
 
-  expect(await hos.client.clearProviderKey('anthropic')).toEqual({ anthropic: 'not set' });
+  expect(await hos.client.clearProviderKey('anthropic')).toEqual({ anthropic: 'not set', google: 'not set' });
   expect(await row()).toBe('not set');
   expect(keys.calls.filter((c) => c !== 'status')).toEqual(['set anthropic', 'get anthropic', 'clear anthropic']);
   expect(keys.calls.join(' ')).not.toContain(value);
@@ -95,6 +95,23 @@ test('a value that isn’t an Anthropic key shape gets 400 without the value in 
   expect(keys.calls).toEqual([]);
 });
 
+test('the Google key has its own row and shape check: a short value or an Anthropic key is refused, a Gemini key is saved next to the Anthropic one', async () => {
+  const keys = new FakeProviderKeys();
+  const hos = await startTestDaemon({ providerKeys: keys });
+  const google = 'AIza' + randomBytes(18).toString('hex');
+  const row = async () => (await hos.client.settings()).sections.find((s) => s.id === 'keys')!.settings.find((s) => s.key === 'Google API key')!;
+
+  for (const value of ['AIza' + 'short', sentinel()]) {
+    const answer = await put(hos, 'google', { value });
+    expect([answer.status, JSON.parse(answer.text)]).toEqual([400, { error: "that doesn't look like a Google API key" }]);
+  }
+  expect(await row()).toMatchObject({ value: 'not set', description: 'for Gemini models on the Pi and OpenCode harnesses' });
+  expect(await put(hos, 'google', { value: google })).toEqual({ status: 201, text: JSON.stringify({ anthropic: 'not set', google: 'set' }) });
+  expect(await keys.get('google')).toBe(google);
+  expect((await row()).value).toBe('set');
+  expect(JSON.stringify(await hos.client.settings())).not.toContain(google);
+});
+
 test('a store failure answers 500 with a fixed message and logs nothing from the request', async () => {
   const value = sentinel();
   const keys = new FakeProviderKeys();
@@ -134,7 +151,7 @@ test('a saved key never reaches the UI snapshot, doctor checks, the settings pag
 test('on a computer without a key store the section says not available, saving is refused with 409, and status is all not set', async () => {
   const hos = await startTestDaemon({ providerKeys: new UnavailableProviderKeys() });
 
-  expect(await hos.client.providerKeys()).toEqual({ anthropic: 'not set' });
+  expect(await hos.client.providerKeys()).toEqual({ anthropic: 'not set', google: 'not set' });
   const row = (await hos.client.settings()).sections.find((s) => s.id === 'keys')!.settings[0]!;
   expect(row).toMatchObject({ key: 'Anthropic API key', value: 'not available on this computer' });
   expect(await put(hos, 'anthropic', { value: sentinel() })).toEqual({ status: 409, text: JSON.stringify({ error: 'provider keys are stored on the Mac only for now' }) });

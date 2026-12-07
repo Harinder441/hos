@@ -186,7 +186,8 @@ export function settingsPage(inputs: SettingsInputs): SettingsPage {
   return { brain: brainDir ?? null, validate: validateCommand(brainDir), sections };
 }
 
-const PROVIDER_LABELS: Record<Provider, string> = { anthropic: 'Anthropic API key' };
+const PROVIDER_LABELS: Record<Provider, string> = { anthropic: 'Anthropic API key', google: 'Google API key' };
+const PROVIDER_USES: Record<Provider, string> = { anthropic: 'Claude', google: 'Gemini' };
 
 function providerKeySettings(keys: SettingsInputs['providerKeys']): Setting[] {
   if (!keys) return [];
@@ -194,7 +195,7 @@ function providerKeySettings(keys: SettingsInputs['providerKeys']): Setting[] {
     setting(
       PROVIDER_LABELS[p],
       keys === 'unavailable' ? 'not available on this computer' : keys === 'unreadable' ? 'could not read the Keychain' : keys[p] ? 'set' : 'not set',
-      keys === 'unavailable' ? 'provider keys are stored on the Mac only for now' : 'for Claude models on the Pi and OpenCode harnesses',
+      keys === 'unavailable' ? 'provider keys are stored on the Mac only for now' : `for ${PROVIDER_USES[p]} models on the Pi and OpenCode harnesses`,
     ),
   );
 }

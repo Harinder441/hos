@@ -46,11 +46,11 @@ _Avoid_: thread, session, conversation, agent
 An agent CLI hos drives (Claude primary; extras in `src/harnesses/<id>/`).
 
 **Provider key**:
-An owner-entered model API key (Anthropic for now) that the Pi and OpenCode harnesses run on; held only in hos's key store (macOS Keychain), set in Settings → Provider keys, never shown again.
+An owner-entered model API key (Anthropic or Google) that the Pi and OpenCode harnesses run on; held only in hos's key store (macOS Keychain), set in Settings → Provider keys, never shown again.
 _Avoid_: API key (for Claude chats), token
 
 **Key proxy**:
-The loopback server in the daemon that OpenCode's model requests go through; it adds the provider key and forwards only the Anthropic Messages routes, so OpenCode holds a dummy key.
+The loopback server in the daemon that OpenCode's model requests go through; it adds the provider key and forwards only the Anthropic Messages and Gemini generateContent routes, so OpenCode holds a dummy key.
 _Avoid_: gateway, relay
 
 **Lineage**:

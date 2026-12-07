@@ -19,7 +19,8 @@ Your agent can do all of this with the hos skill's [Add a harness](../extend-hos
 ## Pi and OpenCode
 
 Pi and OpenCode are built in next to Claude. Both run Claude models (Sonnet, Opus, Haiku) on your own Anthropic API
-key, so you can compare the agents themselves on the same model. Pick them in the new-chat harness picker.
+key and Gemini models (Gemini 4 Neon, Hydrogen, Carbon, Argon, Gemini 3.8 Flash) on your own Google API key, so you
+can compare the agents themselves on the same model. Pick them in the new-chat harness picker.
 
 - **Set up.** Enter the key once in **Settings → Provider keys**. hos stores it in the macOS Keychain and never shows
   it again. Mac only for now; on other computers the Doctor row says the key isn't available. See

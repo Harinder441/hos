@@ -104,7 +104,10 @@ class Created {
   constructor(readonly body: unknown) {}
 }
 
-const ANTHROPIC_KEY = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
+const KEY_SHAPES: Record<Provider, { shape: RegExp; name: string }> = {
+  anthropic: { shape: /^sk-ant-[A-Za-z0-9_-]{20,}$/, name: 'an Anthropic' },
+  google: { shape: /^(?!sk-)[A-Za-z0-9._-]{30,200}$/, name: 'a Google' },
+};
 
 export interface Services {
   codeView: CodeView;
@@ -212,7 +215,7 @@ export function createHttpServer(
         guarded(async () => {
           const provider = keyProvider(name!, identity);
           const value = typeof body.value === 'string' ? body.value.trim() : '';
-          if (!ANTHROPIC_KEY.test(value)) throw new HosError(400, "that doesn't look like an Anthropic API key");
+          if (!KEY_SHAPES[provider].shape.test(value)) throw new HosError(400, `that doesn't look like ${KEY_SHAPES[provider].name} API key`);
           await keys().set(provider, value);
           return new Created(await keyStatus());
         }),

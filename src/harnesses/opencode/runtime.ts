@@ -6,11 +6,11 @@ import { dirname, join } from 'node:path';
 import { OpenCode } from '@opencode/client';
 import type { TranscriptEntry } from '../../api/types.js';
 import type { AgentChatSpec, AgentRuntime, AgentSession, AgentSink } from '../../adapters/agent-runtime.js';
-import { ANTHROPIC_KEY_MISSING, type ProviderKeys } from '../../adapters/provider-keys.js';
+import { GEMINI_MODELS, keyMissing, providerOf, type ProviderKeys } from '../../adapters/provider-keys.js';
 import { HosError } from '../../core.js';
 import { memoryFiles } from '../acp/runtime.js';
 import { gateTool } from '../gate.js';
-import type { KeyProxy } from '../key-proxy.js';
+import type { KeyProxy, ProxyLease } from '../key-proxy.js';
 import { canonicalTool, HOS_MCP_SERVER, permissionRequest, type OpenCodePermissionAsked } from './tools.js';
 
 export const OPENCODE_VERSION = '2.4.1';
@@ -18,6 +18,7 @@ export const OPENCODE_MODELS = [
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+  ...GEMINI_MODELS,
 ];
 export const OPENCODE_DEFAULT_MODEL = 'claude-sonnet-5-5';
 export const OPENCODE_DUMMY_KEY = 'hos-proxy-dummy';
@@ -73,12 +74,13 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
   async start(spec: AgentChatSpec, sink: AgentSink): Promise<AgentSession> {
     const model = spec.model ?? OPENCODE_DEFAULT_MODEL;
     if (!OPENCODE_MODELS.some((m) => m.id === model)) throw new Error(`OpenCode has no model ${model}; pick one of ${OPENCODE_MODELS.map((m) => m.id).join(', ')}`);
-    if (!(await this.keys.status()).anthropic) throw new HosError(409, ANTHROPIC_KEY_MISSING);
+    const provider = providerOf(model);
+    if (!(await this.keys.status())[provider]) throw new HosError(409, keyMissing(provider));
     const lease = await this.proxy.register(spec.chatId);
     const chatDir = join(this.root, safe(spec.chatId));
     let server: Server | undefined;
     try {
-      server = await this.spawnServer(chatDir, this.config(spec, chatDir, model, lease.baseUrl));
+      server = await this.spawnServer(chatDir, this.config(spec, chatDir, model, lease));
       const sessionId = await openSession(server.client, spec, model);
       writeFileSync(join(chatDir, 'session'), sessionId);
       await server.client.session.environment({ sessionID: sessionId, variables: shellEnv(spec.env) });
@@ -125,7 +127,7 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
     this.onDispose?.();
   }
 
-  private config(spec: AgentChatSpec, chatDir: string, model: string, proxyUrl: string): Record<string, unknown> {
+  private config(spec: AgentChatSpec, chatDir: string, model: string, lease: ProxyLease): Record<string, unknown> {
     mkdirSync(chatDir, { recursive: true });
     const instructions: string[] = [];
     if (spec.profileAppend) {
@@ -141,13 +143,16 @@ export class OpenCodeAgentRuntime implements AgentRuntime {
       ? [{ action: 'skill.use', resource: '*', effect: 'deny' }, ...spec.allowSkills.map((name) => ({ action: 'skill.use', resource: name, effect: 'allow' }))]
       : [{ action: 'skill.use', resource: '*', effect: 'deny' }];
     return {
-      model: `anthropic/${model}`,
+      model: `${providerOf(model)}/${model}`,
       update: 'disable',
       snapshots: false,
       lsp: false,
       formatter: false,
       instructions,
-      providers: { anthropic: { settings: { baseURL: `${proxyUrl}/v1`, apiKey: OPENCODE_DUMMY_KEY } } },
+      providers: {
+        anthropic: { settings: { baseURL: `${lease.baseUrl}/v1`, apiKey: OPENCODE_DUMMY_KEY } },
+        google: { settings: { baseURL: `${lease.googleUrl}/v1beta`, apiKey: OPENCODE_DUMMY_KEY } },
+      },
       mcp: { servers },
       policies: [...skills, ...DENIED_ACTIONS.map((tool) => ({ action: 'tool.use', resource: tool, effect: 'deny' }))],
       permissions: [
@@ -434,7 +439,7 @@ async function openSession(client: Client, spec: AgentChatSpec, model: string): 
     const found = await client.session.get({ sessionID: spec.resume }).catch(() => undefined);
     if (found?.id) return found.id;
   }
-  const created = await client.session.create({ location: { directory: spec.cwd }, model: { providerID: 'anthropic', id: model } });
+  const created = await client.session.create({ location: { directory: spec.cwd }, model: { providerID: providerOf(model), id: model } });
   return created.id;
 }
 

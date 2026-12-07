@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, expect, test } from 'vitest';
 import type { AgentEvent, AgentSession, AgentSink } from '../src/adapters/agent-runtime.js';
 import { startFakeAnthropic, type FakeScript } from '../src/fakes/fake-anthropic.js';
+import { GOOGLE_KEY_MISSING } from '../src/adapters/provider-keys.js';
 import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
 import { KeyProxy } from '../src/harnesses/key-proxy.js';
 import { OpenCodeAgentRuntime } from '../src/harnesses/opencode/runtime.js';
@@ -98,6 +99,12 @@ test('an unknown model is refused at start, and Take over is off in v1', async (
   const { runtime } = await setup(() => ({ text: 'ok' }));
   await expect(runtime.start({ ...spec('chat-m', await tempDir('hos-oc-cwd-')), model: 'claude-bogus-9-9' }, recordingSink().sink)).rejects.toThrow('OpenCode has no model claude-bogus-9-9');
   await expect(runtime.terminalCommand()).rejects.toThrow('Take over is off for OpenCode in v1');
+});
+
+test('a Gemini model needs the Google key: with only the Anthropic key set it is refused at start and no OpenCode server is spawned', async () => {
+  const { runtime, dataDir } = await setup(() => ({ text: 'ok' }));
+  await expect(runtime.start({ ...spec('chat-g', await tempDir('hos-oc-cwd-')), model: 'gemini-4-neon' }, recordingSink().sink)).rejects.toThrow(GOOGLE_KEY_MISSING);
+  expect(serversUnder(dataDir)).toEqual([]);
 });
 
 test('a subagent child session becomes subagent.started and subagent.finished on the parent tool call, and its own events stay out of the chat', async () => {

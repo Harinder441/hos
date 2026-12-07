@@ -25,24 +25,46 @@ test('Provider keys takes an Anthropic key in a password field, shows only set o
   await page.goto('/#/settings/keys');
   const panel = page.getByRole('tabpanel', { name: 'Provider keys' });
   const row = panel.getByRole('listitem', { name: 'Anthropic API key' });
-  const input = panel.getByRole('textbox', { name: 'Anthropic API key' });
+  const form = panel.getByRole('form', { name: 'Save the Anthropic API key' });
+  const input = form.getByRole('textbox', { name: 'Anthropic API key' });
   const value = 'sk-ant-' + 'e2e-' + Math.random().toString(36).slice(2).padEnd(24, 'x');
   await expect(row).toContainText('not set');
   await expect(input).toHaveAttribute('type', 'password');
   await expect(page.getByRole('textbox', { name: 'Ask to change a setting' })).toHaveCount(0);
 
   await input.fill('not-a-key');
-  await panel.getByRole('button', { name: 'Save' }).click();
-  await expect(panel.getByRole('alert')).toHaveText("that doesn't look like an Anthropic API key");
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(form.getByRole('alert')).toHaveText("that doesn't look like an Anthropic API key");
 
   await input.fill(value);
-  await panel.getByRole('button', { name: 'Save' }).click();
+  await form.getByRole('button', { name: 'Save' }).click();
   await expect(row.locator('.settings-value')).toHaveText('set');
   await expect(input).toHaveValue('');
   expect(await page.content()).not.toContain(value);
 
-  await panel.getByRole('button', { name: 'Clear' }).click();
+  await form.getByRole('button', { name: 'Clear' }).click();
   await expect(row.locator('.settings-value')).toHaveText('not set');
+});
+
+test('Provider keys has a Google key form of its own that saves and clears without touching the Anthropic row', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/#/settings/keys');
+  const panel = page.getByRole('tabpanel', { name: 'Provider keys' });
+  const google = panel.getByRole('listitem', { name: 'Google API key' });
+  const form = panel.getByRole('form', { name: 'Save the Google API key' });
+  const input = form.getByRole('textbox', { name: 'Google API key' });
+  const value = 'AIza' + 'e2e' + Math.random().toString(36).slice(2).padEnd(32, 'x');
+  await expect(google).toContainText('not set');
+  await expect(input).toHaveAttribute('type', 'password');
+
+  await input.fill(value);
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(google.locator('.settings-value')).toHaveText('set');
+  await expect(panel.getByRole('listitem', { name: 'Anthropic API key' }).locator('.settings-value')).toHaveText('not set');
+  expect(await page.content()).not.toContain(value);
+
+  await form.getByRole('button', { name: 'Clear' }).click();
+  await expect(google.locator('.settings-value')).toHaveText('not set');
 });
 
 test('every section shows its purpose and its rows: models and limits under Models & agents, the Balanced preset in plain words, environment files under Workspaces, notifications under Phone & remote access, data sources and the owner', async ({ page }, info) => {
