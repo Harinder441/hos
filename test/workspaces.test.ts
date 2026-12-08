@@ -136,6 +136,33 @@ test('workspace_create without a base cuts from origin’s live default branch, 
   expect(created.output).toContain('on feat/site from main at');
 });
 
+test('workspace_create without a base cuts from the remote main tracks, not a diverged origin/main', async () => {
+  const hos = await startTestDaemon({ script: busScript });
+  const parent = await tempDir('hos-repos-');
+  const seed = await tempGitRepo('main', parent, 'seed');
+  git(parent, 'clone', '-q', '--bare', seed, 'public.git');
+  git(parent, 'clone', '-q', '--bare', seed, 'private.git');
+  git(parent, 'clone', '-q', join(parent, 'public.git'), 'shop');
+  const shopRepo = join(parent, 'shop');
+  git(shopRepo, 'remote', 'add', 'private', join(parent, 'private.git'));
+  git(shopRepo, 'commit', '-q', '--allow-empty', '-m', 'private work');
+  git(shopRepo, 'push', '-q', 'private', 'main');
+  git(shopRepo, 'branch', '-q', '--set-upstream-to=private/main', 'main');
+  const tip = git(shopRepo, 'rev-parse', 'main');
+  git(seed, 'commit', '-q', '--allow-empty', '-m', 'public twin');
+  git(seed, 'push', '-q', join(parent, 'public.git'), 'main');
+  const shop = await hos.client.createProject(shopRepo);
+  const root = await hos.client.createWorkspace({ projectId: shop.id, kind: 'root' });
+  const topic = await hos.client.createTopic({ title: 'Site', workspaceId: root.id });
+  const chat = await hos.client.createChat(topic.id);
+
+  const created = await call(hos, chat.id, 'workspace_create', { repo: 'shop', branch: 'feat/site' });
+
+  expect(created.output).toContain('on feat/site from main at');
+  const workspace = (await hos.client.listWorkspaces()).find((w) => w.branch === 'feat/site')!;
+  expect(git(workspace.path, 'rev-parse', 'HEAD')).toBe(tip);
+});
+
 test('workspace_create without a base, for a branch that exists only on origin, cuts it from origin/<branch>, not the default branch', async () => {
   const hos = await startTestDaemon({ script: busScript });
   const parent = await tempDir('hos-repos-');

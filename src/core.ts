@@ -163,6 +163,7 @@ import {
   removeWorktree,
   resolveCommit,
   snapshotTree,
+  trackedRemote,
   worktreeStatus,
 } from './git.js';
 import { DESK_META, DESK_TITLE, eventChatId, LIMIT_RESUME_META, SCHEDULED_META, UI_FOLD_META, type QueuedHandoff, type SpawnMeta, type Store } from './store.js';
@@ -4886,8 +4887,10 @@ export class Hos {
 
   async freshBaseRef(project: Project, base: string): Promise<string> {
     const branch = base.replace(/^origin\//, '');
-    await fetchOrigin(project.path, CREATE_FETCH_TIMEOUT_MS, branch).catch((error: Error) => console.warn(`fetch of origin ${branch} in ${project.path} failed, cutting from the last fetched copy: ${error.message}`));
-    const remote = await compareRef(project.path, branch);
+    const tracked = base === branch ? await trackedRemote(project.path, branch) : null;
+    const from = tracked ?? { remote: 'origin', branch };
+    await fetchOrigin(project.path, CREATE_FETCH_TIMEOUT_MS, from.branch, from.remote).catch((error: Error) => console.warn(`fetch of ${from.remote} ${from.branch} in ${project.path} failed, cutting from the last fetched copy: ${error.message}`));
+    const remote = base === branch ? await compareRef(project.path, branch) : (await resolveCommit(project.path, `refs/remotes/${base}`)) ? base : branch;
     return base === branch && (await localAhead(project.path, branch, remote)) ? branch : remote;
   }
 

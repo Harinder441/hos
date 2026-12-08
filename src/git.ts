@@ -108,19 +108,26 @@ export async function addWorktree(repo: string, path: string, branch: string, ba
   await git(repo, 'worktree', 'add', '-q', '--no-track', '-b', branch, path, baseRef);
 }
 
-export async function fetchOrigin(repo: string, timeoutMs: number, branch?: string): Promise<boolean> {
-  if (!(await maybe(repo, 'remote', 'get-url', 'origin'))) return false;
+export async function fetchOrigin(repo: string, timeoutMs: number, branch?: string, remote = 'origin'): Promise<boolean> {
+  if (!(await maybe(repo, 'remote', 'get-url', remote))) return false;
   try {
-    await run('git', ['fetch', '--quiet', '--no-tags', 'origin', ...(branch ? [branch] : [])], {
+    await run('git', ['fetch', '--quiet', '--no-tags', remote, ...(branch ? [branch] : [])], {
       cwd: repo,
       timeout: timeoutMs,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     });
   } catch (error) {
     const stderr = String((error as { stderr?: string }).stderr ?? '').trim();
-    throw new GitError(stderr || `git fetch origin timed out after ${timeoutMs / 1000}s`);
+    throw new GitError(stderr || `git fetch ${remote} timed out after ${timeoutMs / 1000}s`);
   }
   return true;
+}
+
+export async function trackedRemote(repo: string, branch: string): Promise<{ remote: string; branch: string } | null> {
+  const remote = await maybe(repo, 'config', '--get', `branch.${branch}.remote`);
+  const merge = await maybe(repo, 'config', '--get', `branch.${branch}.merge`);
+  if (!remote || remote === '.' || !merge?.startsWith('refs/heads/')) return null;
+  return { remote, branch: merge.slice('refs/heads/'.length) };
 }
 
 export async function originDefaultBranch(repo: string, timeoutMs: number): Promise<string | null> {
@@ -132,6 +139,8 @@ export async function originDefaultBranch(repo: string, timeoutMs: number): Prom
 
 export async function compareRef(repo: string, base: string): Promise<string> {
   if (base === 'HEAD' || base.startsWith('origin/')) return base;
+  const tracked = await trackedRemote(repo, base);
+  if (tracked && (await maybe(repo, 'rev-parse', '--verify', '--quiet', `refs/remotes/${tracked.remote}/${tracked.branch}`))) return `${tracked.remote}/${tracked.branch}`;
   return (await maybe(repo, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${base}`)) ? `origin/${base}` : base;
 }
 
