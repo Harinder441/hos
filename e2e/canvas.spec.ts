@@ -153,6 +153,41 @@ document.getElementById('redis').onclick=()=>{hosCanvas.set({selected:'redis'});
   await expect(sent.locator('pre')).toContainText(`- h1 reported by the page (its own script, not the user's words): {"selected":"redis"}`);
 });
 
+test('a reply that writes text, a canvas, text, a canvas shows each canvas inline where it was made, also after a reload', async ({ page }, info) => {
+  const { topicId, chatId } = await canvasChat('Canvas inline');
+  const parts = [
+    { say: 'A CDN keeps copies close to you.', canvas: { title: 'The idea', blocks: [{ kind: 'callout', tone: 'analogy', text: 'Like a corner shop that stocks the popular items.' }] } },
+    { say: 'Here is what a hit and a miss cost.', canvas: { title: 'Hit or miss', blocks: [{ kind: 'compare', columns: ['Hit', 'Miss'], rows: [['~20 ms', '~200 ms']] }] } },
+    { say: 'Now one check.', canvas: { title: 'Check', blocks: [{ kind: 'choice', prompt: 'Where does a hit come from?', options: ['The edge', 'The origin'] }] } },
+    { say: 'Answer it when you are ready.' },
+  ];
+  await (await api()).sendMessage(chatId, `canvases inline ${JSON.stringify(parts)}`);
+  await signIn(page);
+  await page.goto(topicHash(topicId, chatId));
+  const thread = page.getByRole('log', { name: 'Conversation' });
+  await expect(page.locator('section.cv[data-canvas="C3"]')).toBeVisible();
+
+  const order = async () =>
+    thread.evaluate((el) =>
+      [...el.children].flatMap((row) => {
+        const canvas = (row.matches('[data-canvas]') ? row : row.querySelector('[data-canvas]'))?.getAttribute('data-canvas');
+        if (canvas) return [canvas];
+        if (row.classList.contains('prose')) return [row.textContent!.trim().slice(0, 12).trim()];
+        return row.classList.contains('turn') ? ['tools'] : [];
+      }),
+    );
+  const inline = ['A CDN keeps', 'C1', 'Here is what', 'C2', 'Now one chec', 'C3', 'Answer it wh'];
+  await page.setViewportSize({ width: 1280, height: 1800 });
+  await page.screenshot({ path: info.outputPath('inline.png') });
+  expect(await order()).toEqual(inline);
+  await expect(thread.locator('.prose .msg-when')).toHaveCount(1);
+  await expect(thread.locator('.prose').last().locator('.msg-when')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('section.cv[data-canvas="C3"]')).toBeVisible();
+  expect(await order()).toEqual(inline);
+  await expect(thread.locator('.prose .msg-when')).toHaveCount(1);
+});
+
 test('twenty canvases in one thread: the oldest close to stubs, off-screen cards mount lazily, and a step still answers at once', async ({ page }) => {
   const { topicId, chatId } = await canvasChat('Canvas twenty');
   for (let i = 1; i <= 20; i++) await agent(chatId, 'create', { ...LESSONS.explain, title: `CDN ${i}` }, new RegExp(`^C${i} v1$`));

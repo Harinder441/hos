@@ -34,6 +34,19 @@ function canvasStep(step: Step): { ref: string; version: string } | undefined {
   return m ? { ref: m[1]!, version: m[2]! } : undefined;
 }
 
+function withoutCanvases(steps: Step[]): Step[] {
+  const paired = new Map<string, number>();
+  for (const step of steps) if (step.kind === 'tool' && canvasStep(step)) paired.set(step.name, (paired.get(step.name) ?? 0) + 1);
+  return steps.filter((step) => {
+    if (canvasStep(step)) return false;
+    if (step.kind !== 'bus' || step.outcome !== 'ok') return true;
+    const left = paired.get(`${BUS}${step.tool}`) ?? 0;
+    if (!left) return true;
+    paired.set(`${BUS}${step.tool}`, left - 1);
+    return false;
+  });
+}
+
 function diagramApply(step: ToolItem): { diagramId: string; applyId: string; summary: string } | undefined {
   const applyId = /\(apply (\w+)\)/.exec(step.output ?? '')?.[1];
   const args = parse(step.input);
@@ -488,15 +501,23 @@ export function timelineRows(chats: Chat[], state: State, open: InboxItem[]): Re
   let lastUser: string | undefined;
   const topicId = chats[0]?.topicId;
   const newestCanvas = new Map<string, string>();
-  for (const { item } of items) {
+  const beforeCanvas = new Set<string>();
+  let lastText: string | undefined;
+  let lastChat: string | undefined;
+  for (const { chat, item } of items) {
+    if (chat.id !== lastChat) lastText = undefined;
+    lastChat = chat.id;
     const made = item.kind === 'tool' ? canvasStep(item) : undefined;
     if (made) newestCanvas.set(made.ref, item.id);
+    if (made && lastText) beforeCanvas.add(lastText);
+    if (item.kind === 'thinking' || (item.kind === 'tool' && item.parent)) continue;
+    lastText = item.kind === 'message' && item.role === 'assistant' ? item.id : undefined;
   }
   const flush = () => {
     if (!steps.length) return;
     const group = steps;
-    const key = `turn-${group[0]!.id}`;
-    rows.push(<Turn key={key} steps={group} roots={roots} />);
+    const shown = withoutCanvases(group);
+    if (shown.length) rows.push(<Turn key={`turn-${group[0]!.id}`} steps={shown} roots={roots} />);
     for (const step of group) {
       if (step.kind !== 'tool') continue;
       if (step.name === `${BUS}spawn` && step.output !== undefined && !step.isError) {
@@ -556,7 +577,7 @@ export function timelineRows(chats: Chat[], state: State, open: InboxItem[]): Re
       rows.push(<LoginFailure key={item.id} text={item.text} chatId={chats.at(-1)!.id} retry={lastUser} />);
       continue;
     }
-    rows.push(<Row key={item.id} item={item} chat={chat} roots={roots} files={files} />);
+    rows.push(<Row key={item.id} item={item} chat={chat} roots={roots} files={files} untimed={beforeCanvas.has(item.id)} />);
   }
   flush();
   return rows;
@@ -608,7 +629,7 @@ function LoginFailure({ text, chatId, retry }: { text: string; chatId: string; r
   );
 }
 
-function Row({ item, chat, roots, files }: { item: Exclude<TimelineItem, Step>; chat: Chat; roots: string[]; files: FileRoots }) {
+function Row({ item, chat, roots, files, untimed }: { item: Exclude<TimelineItem, Step>; chat: Chat; roots: string[]; files: FileRoots; untimed?: boolean }) {
   switch (item.kind) {
     case 'message':
       if (item.role === 'user')
@@ -624,7 +645,7 @@ function Row({ item, chat, roots, files }: { item: Exclude<TimelineItem, Step>; 
           <div className="prose" aria-busy={!item.done}>
             <Markdown text={item.text} files={{ ...files, topic: chat.topicId, chat: chat.id }} />
             {!item.done && <span className="caret" aria-hidden="true" />}
-            {item.done && <When at={item.at} className="when msg-when" />}
+            {item.done && !untimed && <When at={item.at} className="when msg-when" />}
           </div>
         );
       if (item.role === 'error') return <p className="thread-error" role="alert">{item.text}</p>;

@@ -19,6 +19,7 @@ import { callBus } from './bus-client.js';
 
 export type ScriptStep =
   | { afterMs?: number; delta: string }
+  | { afterMs?: number; segment: true }
   | { afterMs?: number; fail: string; limit?: { resetsAt: number | null } }
   | { afterMs?: number; think: string }
   | { afterMs?: number; tokens: number }
@@ -146,6 +147,11 @@ export const echoScript: AgentScript = (input, _history, turn) => {
   }
   const canvas = /^canvas (create|update|read) (\{[\s\S]+\})$/.exec(input);
   if (canvas) return [{ bus: `canvas_${canvas[1]}`, args: JSON.parse(canvas[2]!) }, { delta: `Canvas ${canvas[1]} sent.` }];
+  const inline = /^canvases inline (\[[\s\S]+\])$/.exec(input)?.[1];
+  if (inline) {
+    const parts = JSON.parse(inline) as Array<{ say: string; canvas?: Record<string, unknown> }>;
+    return parts.flatMap((part): ScriptStep[] => [{ delta: part.say }, ...(part.canvas ? [{ bus: 'canvas_create', args: part.canvas }, { segment: true as const }] : [])]);
+  }
   const draw = /^draw (\S+) (\[[\s\S]+\])$/.exec(input);
   if (draw) return [{ bus: 'diagram_apply', args: { id: draw[1], ops: JSON.parse(draw[2]!) } }, { delta: 'Drew it.' }];
   const shot = /^shot (\S+)$/.exec(input)?.[1];
@@ -243,23 +249,27 @@ export class ScriptedAgentRuntime implements AgentRuntime {
       if (stopped) return;
       const context = sink.beforeTurn();
       sink.event({ type: 'turn.started' });
-      const messageId = randomUUID();
+      const message = { id: randomUUID(), text: '' };
       let text = '';
       let spent = 0;
+      const say = (delta: string) => {
+        text += delta;
+        message.text += delta;
+      };
       for (let input: string | undefined = firstInput; input !== undefined; input = sink.beforeStop()) {
         const steps = this.script(input, [...transcript], { context, cwd: spec.cwd, extraDirs: spec.extraDirs, workDir: spec.env.WORK_DIR });
         transcript.push({ kind: 'user', text: input });
-        if (!(await runSteps(steps, messageId, (delta) => (text += delta), (tokens) => (spent += tokens)))) return;
+        if (!(await runSteps(steps, message, say, (tokens) => (spent += tokens)))) return;
       }
       transcript.push({ kind: 'assistant', text });
-      sink.event({ type: 'message.completed', messageId, text });
+      sink.event({ type: 'message.completed', messageId: message.id, text: message.text });
       if (spent) sink.event({ type: 'tokens.used', model: spec.model ?? null, input: spent, output: 0, cacheRead: 0, cacheCreation: 0 });
       sink.event({ type: 'context.usage', tokens: this.tokens.get(nativeId) ?? 0, compactAt: spec.compactAt });
       sink.event({ type: 'turn.completed' });
     };
     const runSteps = async (
       steps: ScriptStep[],
-      messageId: string,
+      message: { id: string; text: string },
       say: (delta: string) => void,
       spend: (tokens: number) => void,
     ): Promise<boolean> => {
@@ -397,8 +407,14 @@ export class ScriptedAgentRuntime implements AgentRuntime {
           sink.event({ type: 'tool.completed', toolUseId, output, isError });
           continue;
         }
+        if ('segment' in step) {
+          if (message.text) sink.event({ type: 'message.completed', messageId: message.id, text: message.text });
+          message.id = randomUUID();
+          message.text = '';
+          continue;
+        }
         say(step.delta);
-        sink.event({ type: 'message.delta', messageId, text: step.delta });
+        sink.event({ type: 'message.delta', messageId: message.id, text: step.delta });
       }
       return true;
     };
