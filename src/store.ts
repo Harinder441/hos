@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { basename, join } from 'node:path';
 import type {
   ActionRun,
@@ -2700,10 +2701,17 @@ function acquireLock(lockFile: string): boolean {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     const holder = Number(readFileSync(lockFile, 'utf8'));
-    if (isAlive(holder)) throw new Error(`another hos daemon (pid ${holder}) holds ${lockFile}`);
+    if (!writtenBeforeBoot(lockFile) && isAlive(holder)) throw new Error(`another hos daemon (pid ${holder}) holds ${lockFile}`);
     writeFileSync(lockFile, String(process.pid));
     return true;
   }
+}
+
+const BOOT_SLACK_MS = 60_000;
+
+function writtenBeforeBoot(lockFile: string): boolean {
+  const bootedAt = Date.now() - uptime() * 1000;
+  return statSync(lockFile).mtimeMs < bootedAt - BOOT_SLACK_MS;
 }
 
 function isAlive(pid: number): boolean {
