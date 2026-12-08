@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
+import { foldChatTimeline } from '../src/api/state.js';
 import type { HosEvent } from '../src/api/types.js';
 import { FakeProviderKeys } from '../src/fakes/fake-provider-keys.js';
 import { startFakeAnthropic, type FakeAnthropic, type FakeScript } from '../src/fakes/fake-anthropic.js';
@@ -203,6 +204,20 @@ test('after a Pi turn settles no further request reaches the provider, so idle c
 
   expect(after).toBeGreaterThan(0);
   expect(model.requests.length).toBe(after);
+}, 30_000);
+
+test('a reply after a Pi chat restarts lands as a new message at the end of the thread, not over an earlier one', async () => {
+  let replies = 0;
+  const { hos, chat, stream } = await piDaemon((body) => (Array.isArray(body.tools) && body.tools.length ? { text: `reply ${++replies}` } : { text: 'title' }));
+  await hos.client.sendMessage(chat.id, 'first');
+  await stream.until(settled(chat.id, 1), TIMEOUT);
+  await hos.client.restartChat(chat.id);
+  await hos.client.sendMessage(chat.id, 'second');
+  await stream.until((es) => es.some((e) => e.type === 'message.completed' && e.chatId === chat.id && e.text === 'reply 2'), TIMEOUT);
+  await stream.until((es) => es.filter((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'idle').length >= 4, TIMEOUT);
+
+  const thread = foldChatTimeline(stream.events, chat.id).flatMap((item) => (item.kind === 'message' ? [`${item.role}: ${item.text}`] : []));
+  expect(thread).toEqual(['user: first', 'assistant: reply 1', 'user: second', 'assistant: reply 2']);
 }, 30_000);
 
 test('a profile’s hide_tools with Claude names hides the matching Pi tools from the model', async () => {

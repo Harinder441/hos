@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -231,6 +232,7 @@ function piSession(session: PiSession, sink: AgentSink): AgentSession {
   let stopped = false;
   let settled = false;
   let messages = 0;
+  const run = randomUUID().slice(0, 8);
   const report = (error: unknown) => sink.event({ type: 'error', message: `Pi: ${error instanceof Error ? error.message : String(error)}` });
   session.subscribe((event) => {
     try {
@@ -247,7 +249,7 @@ function piSession(session: PiSession, sink: AgentSink): AgentSession {
         return;
       case 'message_update': {
         const update = event.assistantMessageEvent;
-        const id = `${session.sessionId}:${messages}:${'contentIndex' in update ? update.contentIndex : 0}`;
+        const id = `${session.sessionId}:${run}:${messages}:${'contentIndex' in update ? update.contentIndex : 0}`;
         if (update.type === 'text_delta') sink.event({ type: 'message.delta', messageId: id, text: update.delta });
         else if (update.type === 'text_end') sink.event({ type: 'message.completed', messageId: id, text: update.content });
         else if (update.type === 'thinking_delta') sink.event({ type: 'thinking.delta', thinkingId: id, text: update.delta });
