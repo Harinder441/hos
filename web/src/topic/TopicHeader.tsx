@@ -283,13 +283,14 @@ export function ChatTabs({
   const starting = (tab: TopicTab) => drafting && !tab.agent && !state.timeline[tab.chatId]?.some((item) => item.kind === 'message');
   const shown = tabs.filter((tab) => !starting(tab) && (tab.sign === 'needs' || tab.chatId === selected || !closed.includes(lineage(tab.chatId))));
   const [linking, setLinking] = useState<{ kind: 'chat' | 'diagram'; chatId: string }>();
-  const [tabMenu, setTabMenu] = useState<{ key: string; title: string; tab?: TopicTab; x: number; y: number }>();
+  const [tabMenu, setTabMenu] = useState<{ key: string; title: string; chatId?: string; x: number; y: number }>();
   const draftId = newChatDraft(topicId);
   const [{ links: draftLinks = [] }] = useDraft(draftId);
   const shownDiagrams = diagrams.filter((diagram) => diagram.id === diagramId || !closed.includes(diagramKey(diagram.id)));
   const current = selected ? lineage(selected) : diagramId ? diagramKey(diagramId) : undefined;
+  const needsYou = tabs.find((tab) => tab.chatId === selected)?.sign === 'needs';
   useEffect(() => {
-    if (current && closed.includes(current)) setClosed(closed.filter((key) => key !== current));
+    if (current && !needsYou && closed.includes(current)) setClosed(closed.filter((key) => key !== current));
   }, [current]);
   const stored = state.topics[topicId]?.tabOrder ?? [];
   const [moved, setMoved] = useState<string[]>();
@@ -369,20 +370,14 @@ export function ChatTabs({
       drop.filter((item) => item.key !== keep).map((item) => item.key),
       keep,
     );
-  const tabMenuItems = (key: string, tab?: TopicTab): MenuItem[] => [
-    ...(tab
+  const tabMenuItems = (key: string, chatId = key === draftId ? draftId : undefined): MenuItem[] => [
+    ...(chatId
       ? ([
-          { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: tab.chatId }) },
-          { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: tab.chatId }) },
+          { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId }) },
+          { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId }) },
           'separator',
         ] satisfies MenuItem[])
-      : key === draftId
-        ? ([
-            { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: draftId }) },
-            { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: draftId }) },
-            'separator',
-          ] satisfies MenuItem[])
-        : []),
+      : []),
     ...(helpers.length
       ? [
           {
@@ -399,9 +394,9 @@ export function ChatTabs({
     { label: 'Close others', onSelect: () => closeTabs(closable, key) },
     { label: 'Close all', onSelect: () => closeTabs(closable) },
   ];
-  const openTabMenu = (e: MouseEvent<HTMLElement>, key: string, title: string, tab?: TopicTab) => {
+  const openTabMenu = (e: MouseEvent<HTMLElement>, key: string, title: string, chatId?: string) => {
     e.preventDefault();
-    setTabMenu({ key, title, ...(tab ? { tab } : {}), x: e.clientX, y: e.clientY });
+    setTabMenu({ key, title, ...(chatId ? { chatId } : {}), x: e.clientX, y: e.clientY });
   };
   const addDiagram = () => {
     setError(undefined);
@@ -444,7 +439,7 @@ export function ChatTabs({
                 className={`ctab${tint.className}${dropClass(key)}`}
                 style={tint.style}
                 aria-current={tab.chatId === selected ? 'page' : undefined}
-                onContextMenu={(e) => openTabMenu(e, key, title, tab)}
+                onContextMenu={(e) => openTabMenu(e, key, title, tab.chatId)}
                 {...drag(key, [DRAG_CHAT, key])}
               >
                 <a role="tab" href={topicHref(topicId, tab.chatId)} aria-selected={tab.chatId === selected} tabIndex={tab.chatId === selected ? 0 : -1} title={title}>
@@ -542,7 +537,7 @@ export function ChatTabs({
       {tabMenu && (
         <Menu
           label={`Actions for ${tabMenu.title}`}
-          items={tabMenuItems(tabMenu.key, tabMenu.tab)}
+          items={tabMenuItems(tabMenu.key, tabMenu.chatId)}
           at={{ x: tabMenu.x, y: tabMenu.y }}
           onClose={(refocus) => {
             setTabMenu(undefined);

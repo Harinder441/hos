@@ -157,6 +157,10 @@ test('a closed tab opened again from a link comes off the closed list, so Close 
 
   await page.goto(`/${href}`);
   await expect(first).toHaveAttribute('aria-selected', 'true');
+  await tabs.getByRole('tab', { name: 'Second Tab' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Second Tab' })).toHaveAttribute('aria-selected', 'true');
+  await expect(first).toBeVisible();
+  await first.click();
   await first.click({ button: 'right' });
   await page.getByRole('menu', { name: 'Actions for First Tab' }).getByRole('menuitem', { name: 'Close others' }).click();
   await expect(tabs.getByRole('tab', { name: 'Second Tab' })).toHaveCount(0);
@@ -196,7 +200,7 @@ test('Close others on a diagram tab keeps it and closes every other tab', async 
   await expect(tabs.getByRole('tab')).toHaveCount(1);
 });
 
-test('Close helper chats closes the tabs of chats another chat started, but keeps one that needs you, your own chats and diagrams', async ({ page }, info) => {
+test('Close helper chats closes the tabs of chats another chat started, but keeps one that needs you, your own chats and diagrams @phone', async ({ page }, info) => {
   const { topicId } = await newTopic({ title: `helpers-${info.project.name}`, repo: tempGitRepo() });
   await (await api()).createDiagram(topicId, 'Helper board');
   await signIn(page);
