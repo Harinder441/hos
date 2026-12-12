@@ -181,3 +181,64 @@ test('Steps: a blocked step shows in the sidebar, Home and the Steps tab; an ope
   await panel.getByRole('tab', { name: /Tasks/ }).click();
   await expect(panel.getByText('No tasks yet.', { exact: false })).toBeVisible();
 });
+
+test('the Files tab lists the work folder and changed files, reads one in place, and a chat file_open switches the panel to it @phone', async ({ page }, info) => {
+  test.slow();
+  const name = `files-${info.project.name}`;
+  const repo = repoWithScripts();
+  const client = await api();
+  const project = await client.createProject(repo);
+  const worktree = await client.createWorktree(project.id, { branch: name, baseRef: 'main' });
+  const workspace = await client.createWorkspace({ projectId: project.id, kind: 'worktree', path: worktree.path });
+  const topic = await client.createTopic({ title: name, workspaceId: workspace.id });
+  const chat = await client.createChat(topic.id);
+  const work = join(process.env.HOS_E2E_BRAIN!, topic.workDir!);
+  mkdirSync(join(work, 'review'), { recursive: true });
+  writeFileSync(join(work, 'PLAN.md'), '# Plan\n\nRD14 delivery.\n');
+  writeFileSync(join(work, 'review', 'REPORT.md'), '# Question on the order cap\n\nRecommendation: 3,000.\n');
+  writeFileSync(join(work, 'sizes.csv'), 'orders,shops\n"< 2,000",812\n');
+  writeFileSync(join(worktree.path, 'cap.ts'), 'export const ORDER_CAP = 25_000;\n');
+  await signIn(page);
+  await page.goto(topicHash(topic.id));
+
+  const phone = info.project.name === 'phone';
+  const panel = page.getByRole('complementary', { name: 'Workspaces panel' });
+  const toggle = page.getByRole('button', { name: 'Toggle the workspaces panel' });
+  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  if (phone) await toggle.click();
+  await panel.getByRole('tab', { name: /^Files/ }).click();
+  await expect(panel.getByRole('tab', { name: /^Files/ })).toHaveAttribute('aria-selected', 'true');
+  const workList = panel.getByRole('list', { name: 'Work folder files' });
+  await expect(workList.getByRole('button', { name: 'Open review/REPORT.md' })).toBeVisible();
+  await expect(workList.getByRole('button', { name: 'Open PLAN.md' })).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Changed workspace files' }).getByRole('button', { name: /cap\.ts$/ })).toBeVisible({ timeout: 30_000 });
+
+  await panel.getByLabel('Filter files').fill('sizes');
+  await expect(workList.getByRole('button')).toHaveCount(1);
+  await workList.getByRole('button', { name: 'Open sizes.csv' }).click();
+  await expect(panel.getByRole('cell', { name: '< 2,000' })).toBeVisible();
+  await panel.getByRole('button', { name: '← All files' }).click();
+  await panel.getByLabel('Filter files').fill('');
+
+  await panel.getByRole('list', { name: 'Changed workspace files' }).getByRole('button', { name: /cap\.ts$/ }).click();
+  await expect(panel.getByText('export const ORDER_CAP = 25_000;')).toBeVisible();
+  await panel.getByRole('button', { name: '← All files' }).click();
+
+  await panel.getByRole('tab', { name: /^Tasks/ }).click();
+  if (phone) await panel.getByRole('button', { name: 'Close workspaces' }).click();
+  await client.sendMessage(chat.id, 'open review/REPORT.md');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('tab', { name: /^Files/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByText('Question on the order cap')).toBeVisible();
+  await expect(panel.getByText(/^opened by /)).toBeVisible();
+
+  writeFileSync(join(work, 'review', 'REPORT.md'), '# Question on the order cap\n\nRecommendation: 2,000 for new shops.\n');
+  await expect(panel.getByText('Recommendation: 2,000 for new shops.')).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByText(/^updated /)).toBeVisible();
+
+  const outside = join(process.env.HOS_E2E_BRAIN!, 'CLAUDE.md');
+  await client.sendMessage(chat.id, `open ${outside}`);
+  await expect(page.getByText(`Opened ${outside}.`).first()).toBeAttached({ timeout: 15_000 });
+  await expect(panel.getByText('Recommendation: 2,000 for new shops.')).toBeVisible();
+  await expect(panel.getByText('e2e brain')).toHaveCount(0);
+});
