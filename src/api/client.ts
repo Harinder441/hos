@@ -657,6 +657,18 @@ export class HosClient {
     return this.request('GET', '/api/home');
   }
 
+  homeWidgets(): Promise<import('./types.js').HomeWidgetsInfo> {
+    return this.request('GET', '/api/widgets');
+  }
+
+  saveHomeLayout(layout: import('./types.js').HomeLayoutItem[] | null): Promise<{ layout: import('./types.js').HomeLayoutItem[] | null }> {
+    return this.request('PUT', '/api/home-layout', { layout });
+  }
+
+  homeWidget(id: string, refresh = false): Promise<import('./types.js').WidgetData> {
+    return refresh ? this.post(`/api/widgets/${encodeURIComponent(id)}/refresh`, {}) : this.request('GET', `/api/widgets/${encodeURIComponent(id)}`);
+  }
+
   settings(): Promise<SettingsPage> {
     return this.request('GET', '/api/settings');
   }

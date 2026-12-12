@@ -14,6 +14,7 @@ import type { Transport } from './adapters/transport.js';
 import { Hos, type PortRange } from './core.js';
 import { DESK_TOKEN_FILE, deskScreen } from './desk-screen.js';
 import { HomeAlerts } from './home.js';
+import { HomeWidgets } from './home-widgets.js';
 import { STATUS_TOPIC_WAIT_MS } from './naming.js';
 import { loadSources, snagSpace, type PluginReport } from './plugins/loader.js';
 import { snagFiles } from './snags/files.js';
@@ -36,7 +37,7 @@ import { loadGovernorLimits, loadSpawnLimits } from './governor.js';
 import { steadyMachine, type Machine, type MachineSetup } from './adapters/machine.js';
 import { Passkeys } from './passkeys.js';
 import { API_VERSION, computerName, Computers, hosVersion, type PeerConfig } from './computers.js';
-import { FALLBACK_POLICY, loadComposer, loadCrossChatShare, loadDeskOrigins, loadDeskPresence, loadMcpServers, loadModels, loadOwnerSettings, loadPluginEntries, loadPolicy, type McpServerConfig } from './policy.js';
+import { FALLBACK_POLICY, loadComposer, loadCrossChatShare, loadDeskOrigins, loadDeskPresence, loadMcpServers, loadModels, loadOwnerSettings, loadPluginEntries, loadPolicy, loadWidgetsDir, type McpServerConfig } from './policy.js';
 import { ownerInfo, setOwnerSettings } from './owner.js';
 import { Push } from './push.js';
 import { listSkills } from './skills.js';
@@ -246,6 +247,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
   const terminals = new TerminalAttachments(tmux);
   const passkeys = new Passkeys(store, adapters.clock, config.dataDir);
   const homeAlerts = new HomeAlerts(store, adapters.clock);
+  const homeWidgets = new HomeWidgets(store, adapters.clock, () => loadWidgetsDir(file, config.brainDir), config.brainDir, adapters.secretReader);
   const snagProvider = loaded.sources.all().find((provided) => provided.source === sources.snags)!;
   const snags = new Snags(sources.snags!, snagFiles(config.brainDir ?? null, console.error, snagSpace(snagProvider.plugin, snagProvider.builtIn)), config.brainDir, hos, () => adapters.clock.now());
   snagsReady = snags;
@@ -321,6 +323,7 @@ export async function startDaemon(config: DaemonConfig, adapters: Adapters): Pro
     pluginChecks: () => pluginRows,
     harnessChecks: async () => [...harnessRows, ...(await signInRows(harnesses, harnessSignedIn)), ...(await Promise.all(harnesses.all().map((h) => h.doctor?.() ?? Promise.resolve([])))).flat()],
     home: () => homeAlerts.summary(hos.governorStatus(), hos.listInbox()),
+    homeWidgets,
     settings: async () => {
       const port = (http.server.address() as AddressInfo).port;
       const facts = await machineSetup();

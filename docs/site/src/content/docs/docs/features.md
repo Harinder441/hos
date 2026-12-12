@@ -49,6 +49,7 @@ read the source.
 - **Needs you.** Open plans, questions and approvals from every topic, in one list.
 - **Tasks, capture, calendar.** Home has sections for your tasks, a capture box and today's calendar. Each one reads from a **data source**.
 - **Data sources.** hos ships a local one for tasks, capture and snags. The calendar stays hidden until you connect a source. To show your own task app or calendar, ask your agent to build a source with the hos skill's "add a data source" recipe. hos ships no code for any particular app.
+- **Widgets.** Edit turns Home into a 4-column grid: move, resize, remove and add widgets; the layout is saved on this hos, and Reset brings back the standard Home. Your own widgets are one `.mjs` file each in the folder named by `home.widgets_dir` in `hos/policy.yaml`, which must sit inside your brain's `hos/` folder (`hos/widgets` is guarded like plug-in code, since the daemon runs it); each exports `{ title, size, every, load }`, and `load` runs on the hos server, on refresh or when the data is older than `every` (default `1d`), and returns `{ text, gauges, rows, note }`. `load` gets `fetch` and `secret(name)`. A sample is in `docs/examples/home-widgets/`.
 
 ## Make it yours
 

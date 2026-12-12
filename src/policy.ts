@@ -218,6 +218,14 @@ export function loadComposer(file: string | undefined): ComposerConfig {
   return { pasteAsFileChars: chars as number };
 }
 
+export function loadWidgetsDir(file: string | undefined, brainDir?: string, home = homedir()): string | null {
+  const dir = (readDoc(file)?.home as { widgets_dir?: unknown } | undefined)?.widgets_dir;
+  if (dir === undefined || dir === null) return null;
+  if (typeof dir !== 'string' || !dir.trim()) throw new Error(`${file}: home.widgets_dir must be a folder`);
+  const path = dir.trim();
+  return path === '~' ? home : path.startsWith('~/') ? join(home, path.slice(2)) : resolve(brainDir ?? dirname(dirname(file!)), path);
+}
+
 export function loadHiddenSkills(file: string | undefined): string[] {
   if (!file || !existsSync(file)) return [];
   const list = (parse(readFileSync(file, 'utf8')) as { skills?: { hide?: unknown } } | null)?.skills?.hide;
@@ -463,7 +471,7 @@ function isBrainConfig(abs: string, brainDir: string | undefined): boolean {
 
 // The daemon runs plug-in code with its own rights; approvals.plugin_edits can make changing it or its list ask every time.
 function isPluginCode(abs: string, brainDir: string | undefined): boolean {
-  return !!brainDir && inside(join(brainDir, 'hos', 'plugins'), abs);
+  return !!brainDir && ['plugins', 'widgets'].some((dir) => inside(join(brainDir, 'hos', dir), abs));
 }
 
 function isPolicyFile(abs: string, brainDir: string | undefined): boolean {

@@ -62,3 +62,6 @@ transport: tailscale  # tailscale = tailnet only; cloudflare = Tunnel plus Acces
 ports:  # stable per-worktree ports: a hash of the worktree name into this range
   from: 4100  # above the usual 3000 and 4000 dev defaults
   to: 4999  # stops below 5000, which the macOS AirPlay receiver holds
+
+home:  # the Home page
+  widgets_dir: hos/widgets  # your own Home widgets, one .mjs file each; never in the hos repo

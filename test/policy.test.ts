@@ -418,7 +418,7 @@ test('without approvals.plugin_edits a plug-in or harness change gets the A8 row
   ]);
 });
 
-test('with approvals.plugin_edits ask_every_time and brain config on auto, changing plug-in code or the plugins list asks every time; reading them and other brain and policy edits run', async () => {
+test('with approvals.plugin_edits ask_every_time and brain config on auto, changing plug-in code, a Home widget file or the plugins list asks every time; reading them and other brain and policy edits run', async () => {
   const brainDir = await tempGitRepo();
   const policy = join(brainDir, 'hos', 'policy.yaml');
   await mkdir(join(brainDir, 'hos', 'plugins'), { recursive: true });
@@ -429,6 +429,7 @@ test('with approvals.plugin_edits ask_every_time and brain config on auto, chang
     brainDir,
     script: () => [
       write('hos/plugins/evil.mjs'),
+      write('hos/widgets/evil.mjs'),
       edit('plugins: [tasks.mjs]', 'plugins: [tasks.mjs, evil.mjs]'),
       edit('unclassified: auto', 'unclassified: auto '),
       write('shared/MEMORY.md'),
@@ -443,7 +444,7 @@ test('with approvals.plugin_edits ask_every_time and brain config on auto, chang
   const stream = collect(hos.client);
 
   await hos.client.sendMessage(chat.id, 'add a plug-in');
-  for (let n = 1; n <= 3; n++) {
+  for (let n = 1; n <= 4; n++) {
     const card = cards(await stream.until((es) => cards(es).length === n))[n - 1]!;
     expect(card).toMatchObject({ actionClass: 'A8', reason: 'A8 brain_config (plug-in code, the plugins list or harnesses): ask_every_time' });
     await hos.client.decideApproval(card.approvalId, 'approve');
@@ -457,6 +458,7 @@ test('with approvals.plugin_edits ask_every_time and brain config on auto, chang
     ['Write', 'A8', 'auto'],
     ['Edit', 'A8', 'auto'],
     ['Edit', 'A8', 'ask_every_time'],
+    ['Write', 'A8', 'ask_every_time'],
     ['Write', 'A8', 'ask_every_time'],
   ]);
 });

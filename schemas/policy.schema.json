@@ -131,6 +131,13 @@
         "paste_as_file_chars": { "type": "integer", "minimum": 1 }
       }
     },
+    "home": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "widgets_dir": { "type": "string", "minLength": 1, "description": "folder of your own Home widgets, one .mjs file each, inside the brain's hos folder (hos/widgets counts as plug-in code); relative to the brain" }
+      }
+    },
     "transport": { "enum": ["tailscale", "cloudflare"], "description": "leave it out to keep hos on this computer only (loopback)" },
     "cloudflare": {
       "type": "object",

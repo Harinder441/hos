@@ -10,6 +10,7 @@ import { loadAcpHarnesses } from '../harnesses/acp/index.js';
 import {
   loadCloudflareConfig,
   loadComposer,
+  loadWidgetsDir,
   loadCrossChatShare,
   loadDeskOrigins,
   loadHiddenSkills,
@@ -217,6 +218,7 @@ function loaderErrors(file: string): string[] {
   attempt(() => loadRetentionDays(file));
   attempt(() => loadModels(file));
   attempt(() => loadComposer(file));
+  attempt(() => loadWidgetsDir(file));
   attempt(() => loadHiddenSkills(file));
   attempt(() => loadMcpServers(file));
   attempt(() => loadCrossChatShare(file));

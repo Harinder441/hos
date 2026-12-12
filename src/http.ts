@@ -29,6 +29,7 @@ import type { Push } from './push.js';
 import { createBrain, setupInfo, type BrainSource, type SetupOptions } from './setup.js';
 import { snagRoutes } from './snags/routes.js';
 import type { Snags } from './snags/snags.js';
+import type { HomeWidgets } from './home-widgets.js';
 import type { NewSnag } from './snags/types.js';
 import type { TerminalAttachments } from './terminals.js';
 
@@ -116,6 +117,7 @@ export interface Services {
   pluginChecks?(): StatusItem[];
   harnessChecks?(): Promise<StatusItem[]>;
   home(): HomeSummary;
+  homeWidgets?: HomeWidgets;
   dismissAlert(id: string): void;
   settings(): Promise<SettingsPage>;
   models(): ModelsConfig;
@@ -1034,6 +1036,13 @@ function serviceRoutes(services: Services, hos: Hos): Array<[string, RegExp, Han
       },
     ],
     ['GET', /^\/api\/home$/, async () => services.home()],
+    ['GET', /^\/api\/widgets$/, async () => widgets(services).info()],
+    ['PUT', /^\/api\/home-layout$/, async (body) => {
+        if (!('layout' in body)) throw new HosError(400, 'layout is required: a list of widgets, or null for the standard Home');
+        return { layout: widgets(services).saveLayout(body.layout) };
+      }],
+    ['GET', /^\/api\/widgets\/([^/]+)$/, async (_, [id]) => widgets(services).data(decodeURIComponent(id!))],
+    ['POST', /^\/api\/widgets\/([^/]+)\/refresh$/, async (_, [id]) => widgets(services).data(decodeURIComponent(id!), true)],
     ['GET', /^\/api\/settings$/, () => services.settings()],
     [
       'POST',
@@ -1180,6 +1189,11 @@ function credential(body: Record<string, unknown>): Record<string, unknown> {
   const value = body.response;
   if (!value || typeof value !== 'object') throw new HosError(400, 'response must be the passkey credential');
   return value as Record<string, unknown>;
+}
+
+function widgets(services: Services): HomeWidgets {
+  if (!services.homeWidgets) throw new HosError(404, 'this hos has no home widgets');
+  return services.homeWidgets;
 }
 
 function text(body: Record<string, unknown>, key: string): string {

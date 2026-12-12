@@ -1076,6 +1076,42 @@ export interface HomeSummary {
   alerts: HomeAlert[];
 }
 
+export interface HomeLayoutItem {
+  id: string;
+  w: number;
+  h: number;
+}
+
+export interface PrivateWidgetInfo {
+  id: string;
+  title: string;
+  about: string;
+  w: number;
+  h: number;
+  everyMs: number;
+}
+
+export interface HomeWidgetsInfo {
+  layout: HomeLayoutItem[] | null;
+  folder: string | null;
+  widgets: PrivateWidgetInfo[];
+  problems: string[];
+}
+
+export interface WidgetView {
+  text?: string;
+  gauges?: Array<{ label: string; pct: number; value?: string }>;
+  rows?: Array<{ text: string; meta?: string; tone?: 'ok' | 'warn' | 'off' }>;
+  note?: string;
+}
+
+export interface WidgetData {
+  id: string;
+  at: number | null;
+  view: WidgetView | null;
+  error: string | null;
+}
+
 export interface SetupLog {
   text: string;
 }
