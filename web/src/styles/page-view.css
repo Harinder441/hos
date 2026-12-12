@@ -360,7 +360,10 @@
 }
 
 .vr-t {
-  color: var(--amber);
+  padding: 0 4px;
+  border-radius: var(--r-tag);
+  background: var(--amber-tint);
+  color: var(--ink);
   font-family: var(--code);
   font-weight: 700;
 }

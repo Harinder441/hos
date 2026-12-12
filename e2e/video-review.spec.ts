@@ -48,14 +48,16 @@ test('a topic video opens from the Files tab on its review page: pin comments at
   const project = await client.createProject(tempGitRepo());
   const workspace = await client.createWorkspace({ projectId: project.id, kind: 'root' });
   const topic = await client.createTopic({ title: name, workspaceId: workspace.id });
-  await client.createChat(topic.id);
+  const chat = await client.createChat(topic.id);
   const work = join(process.env.HOS_E2E_BRAIN!, topic.workDir!);
   mkdirSync(join(work, 'video'), { recursive: true });
   await signIn(page);
   const v1 = join(work, 'video', 'demo-v1.webm');
   writeFileSync(v1, await recordClip(page));
   copyFileSync(v1, join(work, 'video', 'demo-v2.webm'));
-  await page.goto(topicHash(topic.id));
+  await client.sendMessage(chat.id, `review \`${v1}\``);
+  await page.goto(topicHash(topic.id, chat.id));
+  await expect(page.getByRole('link', { name: `Open ${v1} on its review page` }).last()).toHaveAttribute('href', videoHref(topic.id, v1), { timeout: 30_000 });
 
   const panel = page.getByRole('complementary', { name: 'Workspaces panel' });
   const toggle = page.getByRole('button', { name: 'Toggle the workspaces panel' });
@@ -78,9 +80,9 @@ test('a topic video opens from the Files tab on its review page: pin comments at
   await side.getByRole('textbox', { name: 'Your comment' }).fill('The square moves too fast here.');
   await side.getByRole('button', { name: 'Pin comment' }).click();
   await expect(side.getByText('The square moves too fast here.')).toBeVisible();
-  await page.getByRole('button', { name: 'Back one frame' }).click();
   await page.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 0.5));
-  await expect(time).toHaveText(/^0:00\.5 \//);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Back one frame' }).click();
+  await expect(time).toHaveText(/^0:00\.4 \//);
   await page.getByRole('button', { name: '+ Comment here' }).click();
   await side.getByRole('textbox', { name: 'Your comment' }).fill('Start on the title card.');
   await side.getByRole('button', { name: 'Pin comment' }).click();
@@ -94,7 +96,7 @@ test('a topic video opens from the Files tab on its review page: pin comments at
   await expect(side.getByText(`Starts a new chat in ${name}.`)).toBeVisible();
   const preview = side.locator('.pv-preview');
   await expect(preview).toContainText(`sent comments on the video ${topic.workDir}/video/demo-v1.webm (version v1`);
-  await expect(preview).toContainText('- N2 at 0:00.5: Start on the title card.\n- N1 at 0:01.5: The square moves too fast here.');
+  await expect(preview).toContainText('- N2 at 0:00.4: Start on the title card.\n- N1 at 0:01.5: The square moves too fast here.');
   await side.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(side.getByRole('status')).toContainText('Sent to a new chat');
   await expect(side.getByRole('heading', { name: 'Comments', exact: true })).toBeVisible();

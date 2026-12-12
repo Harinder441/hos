@@ -80,6 +80,7 @@ export function VideoReview() {
     v.currentTime = Math.max(0, Math.min(t, Number.isFinite(v.duration) ? v.duration : t));
     setNow(v.currentTime);
   };
+  const step = (delta: number) => seek((video.current?.currentTime ?? now) + delta);
   const startComment = () => {
     const v = video.current;
     v?.pause();
@@ -168,6 +169,7 @@ export function VideoReview() {
             onLoadedMetadata={onMeta}
             onDurationChange={onDuration}
             onTimeUpdate={(e) => !probing.current && setNow(e.currentTarget.currentTime)}
+            onSeeking={(e) => !probing.current && setNow(e.currentTarget.currentTime)}
             onSeeked={(e) => !probing.current && setNow(e.currentTarget.currentTime)}
           />
           <div className="vr-track" aria-label="Comment pins">
@@ -189,10 +191,10 @@ export function VideoReview() {
             <span className="vr-time" role="status" aria-label="Time">
               {videoTime(now)} / {videoTime(length)}
             </span>
-            <button type="button" className="pv-btn" title="Back one frame" aria-label="Back one frame" onClick={() => seek(now - FRAME_S)}>
+            <button type="button" className="pv-btn" title="Back one frame" aria-label="Back one frame" onClick={() => step(-FRAME_S)}>
               ‹ frame
             </button>
-            <button type="button" className="pv-btn" title="Forward one frame" aria-label="Forward one frame" onClick={() => seek(now + FRAME_S)}>
+            <button type="button" className="pv-btn" title="Forward one frame" aria-label="Forward one frame" onClick={() => step(FRAME_S)}>
               frame ›
             </button>
             <span className="pv-gap" />

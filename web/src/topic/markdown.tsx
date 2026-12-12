@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import { videoHref } from '../../../src/api/types.js';
 import { client, errorText } from '../lib.js';
 import { Icon } from '../shell/icons.js';
 
@@ -13,6 +14,7 @@ const Files = createContext<FileRoots>({ known: [], relativeTo: undefined });
 
 const LINE_SUFFIX = /(?::\d+(?:[-:]\d+)?|#L\d+(?:-L?\d+)?)$/;
 const HTML_FILE = /^\/.*\.html?(?::\d+(?:[-:]\d+)?|#L\d+(?:-L?\d+)?)?$/i;
+const VIDEO_FILE = /^\/.*\.(?:mp4|m4v|webm|mov)$/i;
 const RELATIVE_FILE =/^(?:\.\/)?(?:\.?[\w@+-][\w@.+-]*\/)+\.?[\w@+-][\w@.+-]*\.\w+$/;
 
 function locate(path: string, files: FileRoots): { root: string; file?: string } | undefined {
@@ -29,7 +31,8 @@ function FileLink({ path, children }: { path: string; children: ReactNode }) {
   const [error, setError] = useState<string>();
   const target = locate(path, files);
   const html = HTML_FILE.test(path) ? path.replace(LINE_SUFFIX, '') : undefined;
-  if (!target && !html) return <>{children}</>;
+  const video = files.topic && VIDEO_FILE.test(path) ? path : undefined;
+  if (!target && !html && !video) return <>{children}</>;
   const openTab = async (opened: () => Promise<{ url: string }>) => {
     setError(undefined);
     const tab = window.open('', '_blank');
@@ -74,6 +77,11 @@ function FileLink({ path, children }: { path: string; children: ReactNode }) {
         >
           <Icon id="i-external" />
         </button>
+      )}
+      {video && (
+        <a className="md-open-tab" href={videoHref(files.topic!, video)} target="_blank" rel="noopener" aria-label={`Open ${video} on its review page`} title="Open the review page">
+          <Icon id="i-external" />
+        </a>
       )}
       {error && (
         <span className="md-file-error" role="alert">
