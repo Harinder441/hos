@@ -13,6 +13,7 @@ import { routeTopicId, topicHref, type Route } from './routes.js';
 interface Panel {
   open: boolean;
   toggle(): void;
+  show(): void;
   setAvailable(available: boolean): void;
 }
 
@@ -22,7 +23,7 @@ interface Shell {
   confirmKill(): void;
 }
 
-const PanelContext = createContext<Panel>({ open: false, toggle() {}, setAvailable() {} });
+const PanelContext = createContext<Panel>({ open: false, toggle() {}, show() {}, setAvailable() {} });
 const ShellContext = createContext<Shell>({ openPalette() {}, openSide() {}, confirmKill() {} });
 
 export function usePanel(): Panel {
@@ -61,7 +62,7 @@ export function Layout(props: { state: State; status: string; route: Route; pane
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [killOpen, setKillOpen] = useState(false);
   const topicId = routeTopicId(route);
-  const panel: Panel = { open: panelOpen && available, toggle: () => setPanelOpen((open) => !open), setAvailable };
+  const panel: Panel = { open: panelOpen && available, toggle: () => setPanelOpen((open) => !open), show: () => setPanelOpen(true), setAvailable };
   const shell: Shell = {
     openPalette: () => {
       setSideOpen(false);

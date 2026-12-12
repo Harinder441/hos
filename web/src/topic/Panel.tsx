@@ -7,6 +7,7 @@ import { useMenu, type MenuItem } from '../shell/Menu.js';
 import type { State } from '../state.js';
 import { TerminalView } from '../Terminal.js';
 import { onDockTerminal, readDockTabs, writeDockTabs } from './dock.js';
+import { changedRows, FilesPanel, useFileOpened, useTopicFiles, type OpenedFile } from './FilesPanel.js';
 import { stepCounts, StepsPanel, topicSteps } from './StepsPanel.js';
 import { activeTasks, TasksPanel, useTopicTasks } from './TasksPanel.js';
 
@@ -19,8 +20,17 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const all = useTopicTasks(topicId, state);
   const tasks = all.filter((task) => !task.step);
   const steps = topicSteps(state, topicId, all);
-  const [view, setView] = useState<'steps' | 'tasks' | 'workspaces' | undefined>(() => (stepCounts(steps).blocked > 0 ? 'steps' : undefined));
+  const [view, setView] = useState<'steps' | 'tasks' | 'workspaces' | 'files' | undefined>(() => (stepCounts(steps).blocked > 0 ? 'steps' : undefined));
   const [adding, setAdding] = useState(false);
+  const [opened, setOpened] = useState<OpenedFile | null>(null);
+  const [filesReload, setFilesReload] = useState(0);
+  const files = useTopicFiles(topicId, filesReload);
+  useFileOpened(topicId, (next) => {
+    setOpened(next);
+    setView('files');
+    setFilesReload((n) => n + 1);
+    panel.show();
+  });
   // One refetch per attach, detach, setup change and workspace.git event of this topic.
   const fetchKey = (topic?.workspaceIds ?? [])
     .map((id) => `${id}:${state.workspaces[id]?.setup ?? '?'}:${state.workspaceGitSeq[id] ?? 0}`)
@@ -122,6 +132,7 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const activeCount = activeTasks(tasks).length;
   const stepCount = stepCounts(steps);
   const shownView = view ?? (activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
+  const fileCount = (files?.files.length ?? 0) + changedRows(workspaces ?? []).length;
   return (
     <>
       <div className="panel-head">
@@ -135,6 +146,9 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
           <button type="button" role="tab" aria-selected={shownView === 'workspaces'} title="Checkouts this topic works in" onClick={() => setView('workspaces')}>
             Workspaces <span className="panel-count">{rows.length}</span>
           </button>
+          <button type="button" role="tab" aria-selected={shownView === 'files'} title="Files in this topic's work folder and workspaces" onClick={() => setView('files')}>
+            Files <span className="panel-count">{fileCount}</span>
+          </button>
         </div>
         {shownView === 'tasks' && (
           <button type="button" className="icon-btn" aria-label="Add task" title="Add task" aria-pressed={adding} onClick={() => setAdding(!adding)}>
@@ -147,6 +161,8 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
         <StepsPanel topicId={topicId} state={state} steps={steps} />
       ) : shownView === 'tasks' ? (
         <TasksPanel topicId={topicId} tasks={tasks} adding={adding} onAdded={() => setAdding(false)} />
+      ) : shownView === 'files' ? (
+        <FilesPanel topicId={topicId} state={state} list={files} workspaces={workspaces ?? []} opened={opened} onOpen={setOpened} />
       ) : (
         <>
           <div className="panel-body">

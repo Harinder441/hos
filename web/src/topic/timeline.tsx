@@ -80,7 +80,7 @@ export function topicRoots(state: State, topicId: string | undefined): string[] 
   return ids.flatMap((id) => state.workspaces[id]?.path ?? []).sort((a, b) => b.length - a.length);
 }
 
-function fileRoots(state: State, topicId: string | undefined): FileRoots {
+export function fileRoots(state: State, topicId: string | undefined): FileRoots {
   const workspaces = ((topicId && state.topics[topicId]?.workspaceIds) || []).flatMap((id) => state.workspaces[id]?.path ?? []);
   return {
     known: [...workspaces, ...state.projects.map((project) => project.path)].sort((a, b) => b.length - a.length),

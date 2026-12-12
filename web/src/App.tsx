@@ -14,6 +14,7 @@ import { ActionsView, AuditView, GovernorView, KeeperView, ServersView } from '.
 import { SettingsPage } from './settings/SettingsPage.js';
 import { FirstRun, useFirstRun } from './setup/FirstRun.js';
 import { onSnagEvent } from './snags/store.js';
+import { onFileOpenEvent } from './topic/FilesPanel.js';
 import { Layout } from './shell/Layout.js';
 import { parseRoute, routeTopicId, topicHref, type OpsView } from './shell/routes.js';
 import { applyEvents, initialState, type State } from './state.js';
@@ -92,6 +93,7 @@ function Hos() {
           batch.push(event);
           flushing ??= setTimeout(flush, BATCH_MS);
           onSnagEvent(event);
+          onFileOpenEvent(event);
         },
         { since, onStatus: setStatus },
       );

@@ -929,3 +929,139 @@
   }
 }
 .panel-ws .tag { display: inline-block; padding: 0 5px; border-radius: var(--r-tag); border: 1px solid var(--line-strong); background: transparent; box-shadow: none; font-size: 11.5px; font-weight: 600; line-height: 17px; color: var(--muted); white-space: nowrap; }
+
+.files {
+  padding-bottom: 14px;
+}
+
+.files-filter {
+  padding: 10px 14px 4px;
+}
+
+.files-filter input {
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: var(--t-s);
+  background: var(--shoulder);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+}
+
+.files-group {
+  margin-top: 12px;
+}
+
+.files-group span {
+  overflow-wrap: anywhere;
+}
+
+.files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.files-row.panel-file {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.files-row .path {
+  direction: ltr;
+  font-family: var(--code);
+  font-size: var(--t-xs);
+}
+
+.files-type {
+  padding: 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-tag);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  color: var(--muted);
+}
+
+.files-meta {
+  font-size: var(--t-xs);
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.files-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  padding: 10px 14px 8px;
+}
+
+.files-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 100%;
+}
+
+.files-btn {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: var(--t-xs);
+}
+
+.files-name {
+  flex: 1 1 100%;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.files-by {
+  font-size: var(--t-xs);
+  color: var(--amber);
+}
+
+.files-note {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+
+.files-doc {
+  margin: 0 14px;
+  padding: 10px 12px;
+  max-width: none;
+  background: var(--shoulder);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  font-size: var(--t-s);
+}
+
+.files-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--t-xs);
+}
+
+.files-html {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0 14px;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-ctl);
+  font-size: var(--t-s);
+  color: var(--muted);
+}
+
+.files-html p {
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .files-btn,
+  .files-filter input {
+    min-height: 40px;
+    font-size: var(--t-s);
+  }
+}
