@@ -119,7 +119,7 @@ tr.us td{background:rgb(15 122 87 / .1);font-weight:600}
 .flow b{color:var(--ink);font-weight:600} .flow i{color:var(--amber);font-style:normal}
 /* install */
 .term{background:var(--sunk);border:1px solid var(--line-strong);border-radius:var(--r-sheet);padding:22px 24px;font:14px/1.9 var(--code);color:var(--ink);overflow:auto}
-.term .c{color:var(--faint)} .term .p{color:var(--green-ink)}
+.term .c{color:var(--faint);display:block} .term .p{color:var(--green-ink)}
 .req{display:flex;gap:28px;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-top:18px}
 .req span::before{content:'· ';color:var(--green-ink)}
 .why{max-width:760px;font-size:19px;line-height:1.65;color:var(--ink)}

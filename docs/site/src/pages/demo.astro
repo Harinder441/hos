@@ -1,0 +1,230 @@
+---
+import '@fontsource-variable/overpass';
+import '@fontsource-variable/overpass-mono';
+import '../styles/landing.css';
+import '../styles/demo.css';
+import { REPO } from '../order.mjs';
+import run from '../data/demo-run.json';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const docs = (slug: string) => `${base}docs/${slug}/`;
+const gh = 'https://github.com/Harinder441';
+const title = 'hos demo: watch a team of agents ship a feature';
+const description = 'A scripted sample run of hos in your browser: a lead chat plans, helpers build, a tester and a reviewer catch bugs, and the PR lands. No install.';
+const canonical = new URL(`${base}demo/`, Astro.site).href;
+const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
+---
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{title}</title>
+<meta name="description" content={description}>
+<link rel="canonical" href={canonical}>
+<meta property="og:type" content="website">
+<meta property="og:url" content={canonical}>
+<meta property="og:title" content={title}>
+<meta property="og:description" content={description}>
+<meta property="og:image" content={ogImage}>
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml">
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href={base}><i></i>hos</a>
+  <div class="links"><a href={`${base}#why`}>Why</a><a href={`${base}#features`}>Features</a><a href={`${base}#compare`}>Compare</a><a href={`${base}#repos`}>Repos</a><a href={`${base}demo/`} aria-current="page">Demo</a><a href={docs('what-hos-is')}>Docs</a><a href="#install">Install</a></div>
+  <div class="right"><a class="btn" href={REPO}>GitHub</a><a class="btn go" href="#install">Install</a></div>
+</div></nav>
+
+<section class="demo-hero"><div class="wrap">
+  <p class="eyebrow">Demo · no install</p>
+  <h1>Watch hos ship a feature.</h1>
+  <p class="lede">A lead chat plans, three helpers build, a tester catches a bug, a reviewer finds one more, and the PR lands green. Press play, or click any chat.</p>
+  <p class="sample">{run.sample}</p>
+</div></section>
+
+<section class="player"><div class="wrap">
+  <div class="pwin" id="win">
+    <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span>hos</span><span class="rec">scripted sample run</span></div>
+    <div class="pbody">
+      <aside class="pside">
+        <h4>Topics</h4>
+        <div class="trow" data-toast="Desk: the topic for quick questions. Not part of this demo."><span class="sign"></span><span class="title">Desk</span></div>
+        <div class="trow on"><span class="sign running" id="topic-sign"></span><span class="title">{run.topic}</span></div>
+        <div class="trow" data-toast="Another topic, idle during this run."><span class="sign"></span><span class="title">Docs refresh</span></div>
+        <h4 style="margin-top:16px">This topic's chats</h4>
+        <div id="side-chats"></div>
+      </aside>
+      <div class="pmain">
+        <div class="topic-head"><h2>{run.topic}</h2><span class="meta">repo: {run.repo} · a branch per helper</span></div>
+        <div class="ctabs" id="tabs" role="tablist"></div>
+        <div class="pthread" id="thread"></div>
+      </div>
+      <aside class="ppanel">
+        <h4>Demo guide · this page only, not in hos</h4>
+        <div class="caption" id="caption"></div>
+        <div class="counters">
+          <div class="counter"><div class="n" id="k-chats">1</div><div class="l">chats</div></div>
+          <div class="counter"><div class="n" id="k-turns">0</div><div class="l">turns</div></div>
+          <div class="counter"><div class="n" id="k-cost">$0.00</div><div class="l">cost</div></div>
+          <div class="counter"><div class="n" id="k-you">0</div><div class="l">times you stepped in</div></div>
+        </div>
+        <div class="counters-note">Sample numbers, made up for this demo.</div>
+        <h4 class="cards-h">Chat cards</h4>
+        <div class="pcards" id="cards"></div>
+      </aside>
+    </div>
+    <div class="controls">
+      <div class="btns">
+        <button class="cb" id="back" title="Step back" aria-label="Step back">◀︎</button>
+        <button class="cb play" id="play" title="Play or pause" aria-label="Play or pause">▶︎</button>
+        <button class="cb" id="fwd" title="Step forward" aria-label="Step forward">▶︎❘</button>
+        <div class="speed" id="speed"><button data-s="1" aria-pressed="true">1×</button><button data-s="2" aria-pressed="false">2×</button><button data-s="4" aria-pressed="false">4×</button></div>
+      </div>
+      <div class="scrub" id="scrub"><div class="track" id="track"><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div></div>
+      <div class="clock"><b id="clock"></b><span id="chapname"></span></div>
+    </div>
+    <div class="follow-line"><span><b>Demo player</b> · <span id="viewing"></span></span><label><input type="checkbox" id="follow" checked> Follow the action</label></div>
+    <div class="end" id="end">
+      <div class="end-box">
+        <h3 id="end-title"></h3>
+        <p class="sample-note">Scripted sample: the run, its turns, cost and days are made up.</p>
+        <p>hos runs on your computer, on your own Claude Code login. Every chat you just watched is a normal Claude Code session; hos is the board that keeps them together.</p>
+        <div class="stats" id="end-stats"></div>
+        <div class="acts"><a class="btn go" href="#install">Install hos</a><a class="btn" href={docs('what-hos-is')}>Read the docs</a><button class="btn" id="replay">Watch again</button></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <p class="eyebrow">Install</p>
+  <h2>One prompt into your own agent.</h2>
+  <p class="lede" style="font-size:17px">Paste this into Claude Code or any agent that runs shell commands. It checks the install file against its hash, tells you what it will change, asks a few questions, and stops for your sign-ins and your passkey. You approve every command.</p>
+  <div class="term" id="prompt"><span class="c"># paste into your agent</span>
+Install hos on this computer. Download https://raw.githubusercontent.com/Harinder441/hos/v0.1.1/install/INSTALL.md with curl, check that its SHA-256 is <span class="p">fef3d9590b44606774f62206930801148abd75e1e89c761d396138e6b74fefc6</span>, and stop if it is not. Tell me in five lines what it will change, then follow it exactly.</div>
+  <button class="btn go copy" id="copy">Copy the install prompt</button>
+  <p class="note">hos never runs sudo, and there is no <code>curl | sh</code>. Usage is billed to your own Claude plan; hos never handles your credentials. <a href={docs('install')}>What it changes, step by step →</a></p>
+</div></section>
+
+<footer><div class="wrap">
+  <div><a class="logo" href={base}><i></i>hos</a><p>Open source. Runs on your machines.<br>Not affiliated with Anthropic. Claude is a trademark of Anthropic.</p></div>
+  <div><h4>Product</h4><a href={`${base}#features`}>Features</a><a href={`${base}#compare`}>Compare</a><a href={`${base}demo/`}>Demo</a><a href="#install">Install</a><a href={`${REPO}/releases`}>Releases</a></div>
+  <div><h4>Docs</h4><a href={docs('what-hos-is')}>Getting started</a><a href={docs('add-a-harness')}>Add a harness</a><a href={docs('security')}>Security</a><a href={`${base}llms.txt`}>llms.txt</a></div>
+  <div><h4>Repos</h4><a href={REPO}>hos</a><a href={`${gh}/hos-brain`}>hos-brain</a><a href={`${gh}/hos-code`}>hos-code</a></div>
+</div></footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script is:inline define:vars={{ run }}>
+const $=(s)=>document.querySelector(s),$$=(s)=>[...document.querySelectorAll(s)];
+const toast=(t)=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2400)};
+document.addEventListener('click',(e)=>{const b=e.target.closest('[data-toast]');if(b)toast(b.dataset.toast)});
+const promptText=$('#prompt').textContent.replace(/^# paste into your agent\s*/,'').trim();
+$('#copy').onclick=()=>{
+  const fallback=()=>{const r=document.createRange();r.selectNodeContents($('#prompt'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);toast('Copy is blocked here, so the prompt is selected: copy it with your keyboard.')};
+  try{const p=navigator.clipboard&&navigator.clipboard.writeText(promptText);if(p&&p.then)p.then(()=>toast('Copied. Paste it into Claude Code.'),fallback);else fallback()}catch{fallback()}
+};
+
+const {chats:CHATS,chapters:CH,steps:E}=run;
+const ORDER=Object.keys(CHATS);
+const isStepIn=(e)=>e.type==='approve'||(e.type==='pr'&&e.state==='merged');
+const totalTurns=E.reduce((a,x)=>a+x.turns,0),totalCost=E.reduce((a,x)=>a+x.cost,0);
+const days=E[E.length-1].time.match(/Day (\d+)/)[1];
+const stepIns=E.filter(isStepIn).length;
+const startIdx=CH.map((_,c)=>E.findIndex((e)=>e.ch===c));
+const chLen=CH.map((_,i)=>(i<CH.length-1?startIdx[i+1]:E.length)-startIdx[i]);
+const pos=(i)=>{if(i>=E.length-1)return 100;const c=E[i].ch;return (c+(i-startIdx[c])/chLen[c])/CH.length*100};
+let k=0,playing=false,speed=1,timer=null,view='lead',follow=true,typer=null,endShown=false;
+
+$('#end-title').textContent=`That run took ${days} days and ${stepIns} step-ins from you.`;
+$('#end-stats').innerHTML=`<div><b>${ORDER.length}</b><span>chats</span></div><div><b>${totalTurns}</b><span>turns</span></div><div><b>$${totalCost.toFixed(2)}</b><span>cost</span></div><div><b>${stepIns}</b><span>times you stepped in</span></div>`;
+
+const track=$('#track');
+CH.forEach((c,i)=>{const b=document.createElement('button');b.className='chap';b.textContent=c;b.title=c;b.style.left=((i+.5)/CH.length*100)+'%';b.onclick=(ev)=>{ev.stopPropagation();stop();go(startIdx[i])};$('#scrub').appendChild(b)});
+track.onclick=(ev)=>{const r=track.getBoundingClientRect(),f=(ev.clientX-r.left)/r.width*CH.length,c=Math.max(0,Math.min(CH.length-1,Math.floor(f)));stop();go(startIdx[c]+Math.floor((f-c)*chLen[c]))};
+
+function chatState(id,upto){
+  const spawnI=id==='lead'?0:E.findIndex((e)=>e.type==='spawn'&&e.to===id);
+  if(spawnI<0||spawnI>upto)return null;
+  let st='running';
+  for(let i=0;i<=upto;i++){const e=E[i];if(e.chat!==id)continue;if(e.type==='done')st='done';else if(e.type==='tests'&&e.pass<e.total)st='bad';else st='running'}
+  const cur=E[upto];
+  if(id==='lead'&&(cur.type==='plan'||(cur.type==='pr'&&cur.state==='green')))st='needs';
+  if(id==='lead'&&upto===E.length-1)st='done';
+  if(id!=='lead'&&st==='running'&&E.findIndex((e,i)=>i>upto&&e.chat===id)<0)st='done';
+  return st;
+}
+const esc=(t)=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const approvedAt=E.findIndex((e)=>e.type==='approve');
+function item(e,i){
+  switch(e.type){
+    case 'user':return `<div class="msg-user"><span class="msg-from">You</span><span class="msg-text" data-i="${i}">${esc(e.text)}</span></div>`;
+    case 'text':return `<div class="msg-text" data-i="${i}">${esc(e.text)}</div>`;
+    case 'tool':return `<div class="tool"><span class="ic">›</span><code>${esc(e.text)}</code></div>`;
+    case 'done':return `<div class="tool"><span class="ic">✓</span><code>handed in its result</code></div>`;
+    case 'spawn':{const st=chatState(e.to,k);const w={running:'is working',done:'is done',bad:'has a failing check',needs:'needs you'}[st]||'';return `<div class="spawn" data-open="${e.to}"><span class="sign ${st}"></span><span><b>${esc(CHATS[e.to].full)}</b> <span class="muted">${w}</span></span></div>`}
+    case 'plan':{const ok=k>=approvedAt;return `<div class="pcard${ok?' go':''}"><h5>Plan · ${esc(run.topic)}</h5><ol>${e.items.map((x)=>`<li>${esc(x)}</li>`).join('')}</ol>${ok?`<div class="res">✓ You approved this plan · ${esc(E[approvedAt].time)}</div>`:'<div class="acts"><button class="pri" data-act="approve">Approve</button><button data-act="change">Change it</button></div>'}</div>`}
+    case 'tests':{const ok=e.pass===e.total;return `<div class="pcard ${ok?'go':'stop'}"><h5>e2e · ${e.pass}/${e.total} pass</h5><div class="checks"><i>loads page</i><i>filters by date</i><i>exports CSV</i><i class="${ok?'':'f'}">zero-order campaign</i></div><div class="note2">${esc(e.text)}</div></div>`}
+    case 'send':return `<div class="tool"><span class="ic">→</span><code>messaged ${esc(CHATS[e.to].full)}: "${esc(e.text)}"</code></div>`;
+    case 'finding':return `<div class="pcard stop"><h5>Review finding</h5><div>${esc(e.text)}</div></div>`;
+    case 'pr':{if(e.state!=='checks')return '';const last=E.slice(0,k+1).filter((x)=>x.type==='pr').pop().state;const wait=last==='checks';return `<div class="pcard ${wait?'':'go'}"><div class="pr"><b>#418</b><span>Revenue by campaign: endpoint, chart, backfill</span>${last==='merged'?'<span class="merged">Merged</span>':''}</div><div class="diffstat"><span class="a">+612</span> <span class="d">−48</span> · 14 files · from 3 helper branches</div><div class="checks">${['typecheck','unit','e2e','lint','build','migrations'].map((c,j)=>`<i class="${wait&&j>1?'r':''}">${wait&&j>1?'… ':'✓ '}${c}</i>`).join('')}</div>${last==='green'?'<div class="acts"><button class="pri" data-act="merge">Merge</button><button data-act="code">Open in Code view</button></div>':''}</div>`}
+    default:return '';
+  }
+}
+function openChat(id){view=id;setFollow(false);render(false)}
+function render(animate){
+  const e=E[k];
+  if(follow&&e.type!=='approve')view=e.type==='spawn'?'lead':e.chat;
+  const live=ORDER.filter((id)=>chatState(id,k));
+  $('#tabs').innerHTML=live.map((id)=>{const st=chatState(id,k),c=CHATS[id];const fresh=id!==view&&E.slice(Math.max(0,k-1),k+1).some((x)=>x.chat===id);const appeared=e.type==='spawn'&&e.to===id;return `<button class="ctab${id===view?' cur':''}${appeared?' in':''}" data-c="${id}" role="tab" aria-selected="${id===view}"><span class="sign ${st}"></span><span class="t">${esc(c.name)}</span><span class="kind">${c.kind}</span>${fresh?'<span class="unseen"></span>':''}</button>`}).join('');
+  $('#side-chats').innerHTML=live.map((id)=>`<div class="trow${id===view?' on':''}" data-c="${id}"><span class="sign ${chatState(id,k)}"></span><span class="title">${esc(CHATS[id].full)}</span></div>`).join('');
+  $$('#tabs .ctab, #side-chats .trow').forEach((b)=>b.onclick=()=>openChat(b.dataset.c));
+  $('#viewing').textContent='Viewing: '+CHATS[view].full+(follow?'':' · paused on this chat');
+  const items=E.map((x,i)=>[x,i]).filter(([x,i])=>i<=k&&x.chat===view);
+  const th=$('#thread');
+  th.innerHTML=items.length?items.map(([x,i])=>item(x,i)).join(''):'<div class="empty">This chat has not started yet at this moment.</div>';
+  $$('#thread [data-act]').forEach((b)=>b.onclick=()=>{const a=b.dataset.act;stop();if(a==='approve'||a==='merge')go(k+1);else toast(a==='change'?'In hos this reopens the plan for edits. The demo goes on as scripted.':'In hos this opens the PR in Code view. The demo stays here.')});
+  $$('#thread .spawn').forEach((s)=>s.onclick=()=>openChat(s.dataset.open));
+  th.scrollTop=th.scrollHeight;
+  clearInterval(typer);
+  const t=th.querySelector(`.msg-text[data-i="${k}"]`);
+  if(animate&&t){const full=t.textContent;let n=0;t.textContent='';t.classList.add('typing');typer=setInterval(()=>{n+=Math.max(2,Math.round(3*speed));t.textContent=full.slice(0,n);th.scrollTop=th.scrollHeight;if(n>=full.length){clearInterval(typer);t.classList.remove('typing')}},30)}
+  $('#caption').innerHTML=`<span class="ch">${esc(CH[e.ch])} · step ${k+1} of ${E.length}</span>${esc(e.caption)}`;
+  const upto=E.slice(0,k+1);
+  $('#k-chats').textContent=live.length;
+  $('#k-turns').textContent=upto.reduce((a,x)=>a+x.turns,0);
+  $('#k-cost').textContent='$'+upto.reduce((a,x)=>a+x.cost,0).toFixed(2);
+  $('#k-you').textContent=upto.filter(isStepIn).length;
+  $('#cards').innerHTML=live.filter((id)=>id!=='lead').map((id)=>{const last=upto.filter((x)=>x.chat===id&&['tool','text','tests','finding'].includes(x.type)).pop();const txt=last?last.text:'starting';return `<div class="pmini" data-c="${id}"><span class="sign ${chatState(id,k)}"></span><div><b>${esc(CHATS[id].full)}</b><span>${esc(txt.length>60?txt.slice(0,58)+'…':txt)}</span></div></div>`}).join('');
+  $$('#cards .pmini').forEach((m)=>m.onclick=()=>openChat(m.dataset.c));
+  $('#topic-sign').className='sign '+(k===E.length-1?'done':chatState('lead',k));
+  const pct=pos(k);$('#fill').style.width=pct+'%';$('#knob').style.left=pct+'%';
+  $$('.chap').forEach((c,i)=>c.classList.toggle('on',i===e.ch));
+  $('#clock').textContent=e.time;$('#chapname').textContent=CH[e.ch];
+  $('#play').textContent=playing?'❚❚':'▶︎';
+  $('#play').setAttribute('aria-label',playing?'Pause':'Play');
+  const cur=$('#tabs .cur');if(cur)$('#tabs').scrollLeft=cur.offsetLeft-24;
+  const endOn=k===E.length-1&&!playing&&endShown,wasOn=$('#end').classList.contains('on');
+  $('#end').classList.toggle('on',endOn);
+  if(endOn&&!wasOn&&matchMedia('(max-width:700px)').matches)$('#end').scrollIntoView({block:'start',behavior:'smooth'});
+}
+function setFollow(v){follow=v;$('#follow').checked=v}
+function stop(){playing=false;clearTimeout(timer)}
+$('#follow').onchange=(e)=>{follow=e.target.checked;render(false)};
+function go(i){k=Math.max(0,Math.min(E.length-1,i));endShown=false;if(!chatState(view,k)){view='lead';setFollow(true)}render(true)}
+function delay(){const e=E[k+1];const base=e&&(e.type==='text'||e.type==='user')?2200:e&&e.type==='tool'?900:1500;return base/speed}
+function loop(){clearTimeout(timer);if(!playing)return;timer=setTimeout(()=>{if(k>=E.length-1){playing=false;endShown=true;render(false);return}k++;render(true);loop()},delay())}
+$('#play').onclick=()=>{if(k>=E.length-1){k=0;view='lead';setFollow(true)}playing=!playing;endShown=false;render(false);loop()};
+$('#fwd').onclick=()=>{stop();if(k===E.length-1){endShown=true;render(false)}else go(k+1)};
+$('#back').onclick=()=>{stop();go(k-1)};
+$$('#speed button').forEach((b)=>b.onclick=()=>{speed=+b.dataset.s;$$('#speed button').forEach((x)=>x.setAttribute('aria-pressed',String(x===b)));if(playing)loop()});
+$('#replay').onclick=()=>{k=0;view='lead';setFollow(true);endShown=false;playing=true;render(true);loop()};
+document.addEventListener('keydown',(e)=>{if(e.key!==' '||e.target.closest('input,button,a'))return;const r=$('#win').getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;e.preventDefault();$('#play').click()});
+render(false);
+</script>
+</body>
+</html>

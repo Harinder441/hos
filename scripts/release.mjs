@@ -6,7 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-export const DOCS_PROMPT_FILES = ['docs/site/src/content/docs/docs/install.md', 'docs/site/src/pages/index.astro'];
+export const DOCS_PROMPT_FILES = ['docs/site/src/content/docs/docs/install.md', 'docs/site/src/pages/index.astro', 'docs/site/src/pages/demo.astro'];
 const RAW_URL = /https:\/\/raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[^/\s]+\/install\/INSTALL\.md/g;
 const HASH = /(check that its SHA-256 is )(<span class="p">)?(?:&lt;hash&gt;|<hash>|[0-9a-f]{64})(<\/span>)?/g;
 const MARKER = /^[ \t]*<!-- TODO-T19:[^\n]*-->\n/gm;

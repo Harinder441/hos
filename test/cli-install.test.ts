@@ -203,7 +203,7 @@ test('hos link puts an executable hos on a bin folder that runs this checkout wi
 
 const HEX = 'a'.repeat(64);
 
-test('the release script pins the tag and the SHA-256 into both docs prompts, drops their TODO-T19 lines and can run again', () => {
+test('the release script pins the tag and the SHA-256 into every docs prompt, drops their TODO-T19 lines and can run again', () => {
   for (const file of DOCS_PROMPT_FILES) {
     const text = readFileSync(join(hosRoot(), file), 'utf8');
     const pinned = writePrompt(text, 'me/hos', 'v9.9.9', HEX);
