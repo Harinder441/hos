@@ -21,6 +21,7 @@ import { ATTACHMENT_MAX_BYTES } from './attachments.js';
 import type { Computers } from './computers.js';
 import { DESK_PATH, deskCors, type DeskScreen } from './desk-screen.js';
 import { FILE_TYPES, type HtmlFiles } from './files.js';
+import { VIDEO_TYPES, videoVersion } from './topic-files.js';
 import type { Passkeys } from './passkeys.js';
 import type { Sources } from './plugins/registry.js';
 import type { CodeView } from './code-view.js';
@@ -846,7 +847,7 @@ export function createHttpServer(
     }
     if (shared && services) {
       if (!(await transport.identify(req))) return sendJson(res, 401, { error: `unauthenticated: open hos through ${transport.name}` });
-      return serveShared(services.files, shared[1]!, shared[2]!, res);
+      return serveShared(services.files, shared[1]!, shared[2]!, res, req.headers.range);
     }
     if (!url.pathname.startsWith('/api/')) return serveStatic(webRoot, url.pathname, res, services?.webHost, String(req.headers['accept-encoding'] ?? ''));
     try {
@@ -1006,6 +1007,16 @@ function serviceRoutes(services: Services, hos: Hos): Array<[string, RegExp, Han
       'POST',
       /^\/api\/files\/open$/,
       (body) => services.files.open(text(body, 'path'), false, (file) => hos.pages.open(file, { topic: optionalText(body, 'topic'), chat: optionalText(body, 'chat') }).id),
+    ],
+    [
+      'POST',
+      /^\/api\/topics\/([^/]+)\/video$/,
+      async (body, [topicId]) => {
+        const id = decodeURIComponent(topicId!);
+        const { file, versions } = await hos.topicVideo(id, text(body, 'path'));
+        const page = hos.pages.openVideo(file, id, versions.map((v) => v.path));
+        return { url: services.files.openVideo(file), version: videoVersion(file), versions, page: hos.pages.view(page.id) };
+      },
     ],
     [
       'GET',
@@ -1357,7 +1368,22 @@ function sendRaw(res: ServerResponse, body: RawBody): void {
   res.end(body.data);
 }
 
-async function serveShared(files: HtmlFiles, token: string, rest: string, res: ServerResponse): Promise<void> {
+async function serveVideo(file: string, type: string, range: string | undefined, res: ServerResponse): Promise<void> {
+  const size = (await stat(file)).size;
+  const head = { 'content-type': type, 'accept-ranges': 'bytes', 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
+  const asked = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
+  if (!asked || (!asked[1] && !asked[2])) {
+    res.writeHead(200, { ...head, 'content-length': size });
+    return void createReadStream(file).pipe(res);
+  }
+  const start = asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2]));
+  const end = asked[1] && asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
+  if (start > end || start >= size) return void res.writeHead(416, { ...head, 'content-range': `bytes */${size}` }).end();
+  res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
+  createReadStream(file, { start, end }).pipe(res);
+}
+
+async function serveShared(files: HtmlFiles, token: string, rest: string, res: ServerResponse, range?: string): Promise<void> {
   let path: string;
   try {
     path = decodeURIComponent(rest);
@@ -1366,6 +1392,8 @@ async function serveShared(files: HtmlFiles, token: string, rest: string, res: S
   }
   const file = await files.resolve(token, path);
   if (!file) return void res.writeHead(404).end();
+  const video = VIDEO_TYPES[extname(file).toLowerCase()];
+  if (video) return serveVideo(file, video, range, res);
   const canvas = files.isCanvas(token);
   res.writeHead(200, {
     'content-type': FILE_TYPES[extname(file).toLowerCase()]!,

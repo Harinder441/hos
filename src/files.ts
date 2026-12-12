@@ -3,6 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, normalize, sep } from 'node:path';
 import type { Clock } from './adapters/clock.js';
 import { HosError } from './core.js';
+import { VIDEO_TYPES } from './topic-files.js';
 
 const TTL_MS = 60 * 60_000;
 const HTML = /\.html?$/i;
@@ -26,7 +27,7 @@ export const FILE_TYPES: Record<string, string> = {
 };
 
 export class HtmlFiles {
-  private grants = new Map<string, { dir: string; file: string; expires: number; canvas: boolean; page?: string; key?: string }>();
+  private grants = new Map<string, { dir: string; file: string; expires: number; canvas: boolean; page?: string; key?: string; video?: boolean }>();
 
   constructor(private clock: Clock) {}
 
@@ -50,6 +51,15 @@ export class HtmlFiles {
     return { url, view: `/#/view/${token}` };
   }
 
+  openVideo(file: string): string {
+    if (!isAbsolute(file) || !VIDEO_TYPES[extname(file).toLowerCase()]) throw new HosError(400, 'only an absolute path to a video file plays here');
+    const now = this.clock.now();
+    for (const [token, grant] of this.grants) if (grant.expires <= now) this.grants.delete(token);
+    const token = randomBytes(16).toString('hex');
+    this.grants.set(token, { dir: dirname(file), file, expires: now + TTL_MS, canvas: false, video: true });
+    return `/files/${token}/${encodeURIComponent(basename(file))}`;
+  }
+
   view(token: string): { url: string; file: string; page: string; key: string } | null {
     const grant = this.grants.get(token);
     if (!grant?.page || !grant.key || grant.expires <= this.clock.now()) return null;
@@ -64,6 +74,10 @@ export class HtmlFiles {
   async resolve(token: string, rest: string): Promise<string | null> {
     const grant = this.grants.get(token);
     if (!grant || grant.expires <= this.clock.now()) return null;
+    if (grant.video) {
+      const file = await realpath(join(grant.dir, rest)).catch(() => null);
+      return file === grant.file && (await stat(file).catch(() => null))?.isFile() ? file : null;
+    }
     const inside = (path: string) => path.startsWith(grant.dir + sep);
     const wanted = normalize(join(grant.dir, rest));
     if (!inside(wanted)) return null;

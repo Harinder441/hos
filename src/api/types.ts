@@ -880,6 +880,18 @@ export function codePrHref(pr: string, topic: string): string {
   return `/${CODE_PR_HASH}?url=${encodeURIComponent(pr)}&topic=${encodeURIComponent(topic)}`;
 }
 
+export const VIDEO_HASH = '#/video';
+
+export function videoHref(topic: string, path: string): string {
+  return `/${VIDEO_HASH}?topic=${encodeURIComponent(topic)}&path=${encodeURIComponent(path)}`;
+}
+
+export function videoTime(seconds: number): string {
+  const tenths = Math.round(Math.max(0, seconds) * 10);
+  const minutes = Math.floor(tenths / 600);
+  return `${minutes}:${((tenths - minutes * 600) / 10).toFixed(1).padStart(4, '0')}`;
+}
+
 export interface TodayTask {
   id: string;
   title: string;
@@ -1170,7 +1182,7 @@ export interface PanelWorkspace {
   errors: string[];
 }
 
-export type TopicFileKind = 'markdown' | 'csv' | 'html' | 'text';
+export type TopicFileKind = 'markdown' | 'csv' | 'html' | 'video' | 'text';
 
 export interface TopicFileList {
   workDir: string | null;

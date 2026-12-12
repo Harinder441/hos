@@ -2,6 +2,14 @@ export interface Anchor {
   quote: string;
   prefix: string;
   suffix: string;
+  at?: number;
+}
+
+export interface VideoReview {
+  url: string;
+  version: string;
+  versions: Array<{ label: string; path: string }>;
+  page: PageView;
 }
 
 export interface Ask {

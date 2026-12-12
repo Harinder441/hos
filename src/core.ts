@@ -89,7 +89,7 @@ import type {
 import { EFFORTS, noticeHeader, ROLES, TOPIC_STATES, topicUnseen } from './api/types.js';
 import { appendHistory, historyBlock, historyPath, historyPaths, relayEntry, replaceSections, type HistoryEntry, type LoggedEntry } from './history.js';
 import { searchWork } from './artifacts.js';
-import { insideTopic, listWorkFolder, readTopicFile, type TopicRoots } from './topic-files.js';
+import { fileKind, insideTopic, listWorkFolder, readTopicFile, videoVersions, type TopicRoots } from './topic-files.js';
 import {
   applyProgress,
   META_DIR,
@@ -4991,6 +4991,13 @@ export class Hos {
     return readTopicFile(file).catch(() => {
       throw missing();
     });
+  }
+
+  async topicVideo(topicId: string, path: string): Promise<{ file: string; versions: Array<{ label: string; path: string }> }> {
+    const roots = this.topicRoots(this.requireTopic(topicId));
+    const file = isAbsolute(path) ? await insideTopic(path, roots) : null;
+    if (!file || fileKind(file) !== 'video') throw new HosError(404, `${path} is not a video file in this topic's work folder, scratch folder or workspaces`);
+    return { file, versions: await videoVersions(file, roots) };
   }
 
   async openFileForChat(chatId: string, path: string): Promise<BusReply> {

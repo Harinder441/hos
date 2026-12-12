@@ -1,12 +1,23 @@
 import { open, readdir, realpath, stat } from 'node:fs/promises';
-import { basename, extname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import type { TopicFile, TopicFileKind, TopicFileList } from './api/types.js';
 
 const MAX_LISTED = 500;
 const MAX_READ_BYTES = 1_000_000;
 const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
 
-const KINDS: Record<string, TopicFileKind> = { '.md': 'markdown', '.markdown': 'markdown', '.csv': 'csv', '.html': 'html', '.htm': 'html' };
+export const VIDEO_TYPES: Record<string, string> = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
+
+const KINDS: Record<string, TopicFileKind> = {
+  '.md': 'markdown',
+  '.markdown': 'markdown',
+  '.csv': 'csv',
+  '.html': 'html',
+  '.htm': 'html',
+  ...Object.fromEntries(Object.keys(VIDEO_TYPES).map((ext) => [ext, 'video' as const])),
+};
+
+const VERSIONED = /^(.*?)[-_. ]?v(\d{1,4})$/i;
 
 export interface TopicRoots {
   work: string | null;
@@ -16,6 +27,29 @@ export interface TopicRoots {
 
 export function fileKind(path: string): TopicFileKind {
   return KINDS[extname(path).toLowerCase()] ?? 'text';
+}
+
+function versionOf(file: string): { stem: string; n: number } | null {
+  const match = VERSIONED.exec(basename(file, extname(file)));
+  return match ? { stem: match[1]!, n: Number(match[2]) } : null;
+}
+
+export function videoVersion(file: string): string {
+  return `v${versionOf(file)?.n ?? 1}`;
+}
+
+export async function videoVersions(file: string, roots: TopicRoots): Promise<Array<{ label: string; path: string }>> {
+  const own = versionOf(file);
+  if (!own) return [{ label: videoVersion(file), path: file }];
+  const names = await readdir(dirname(file)).catch(() => [] as string[]);
+  const found: Array<{ n: number; path: string }> = [];
+  for (const name of names) {
+    const other = versionOf(name);
+    if (fileKind(name) !== 'video' || other?.stem !== own.stem) continue;
+    const path = await insideTopic(join(dirname(file), name), roots);
+    if (path) found.push({ n: other.n, path });
+  }
+  return found.sort((a, b) => a.n - b.n || a.path.localeCompare(b.path)).map(({ n, path }) => ({ label: `v${n}`, path }));
 }
 
 export async function insideTopic(path: string, roots: TopicRoots): Promise<string | null> {
@@ -49,7 +83,7 @@ export async function readTopicFile(file: string): Promise<TopicFile> {
   const info = await stat(file);
   const kind = fileKind(file);
   const base = { path: file, name: basename(file), kind, size: info.size, mtime: info.mtimeMs };
-  if (kind === 'html') return { ...base, text: null, note: null };
+  if (kind === 'html' || kind === 'video') return { ...base, text: null, note: null };
   if (info.size > MAX_READ_BYTES) return { ...base, text: null, note: 'too big to show here' };
   const handle = await open(file, 'r');
   try {

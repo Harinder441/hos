@@ -5,7 +5,7 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import type { Canvas, Draft } from '../canvas/types.js';
-import type { Anchor, PageView } from '../pages/types.js';
+import type { Anchor, PageView, VideoReview } from '../pages/types.js';
 import type {
   ActionList,
   ActionRun,
@@ -754,6 +754,9 @@ export class HosClient {
   }
   topicFile(topicId: string, path: string): Promise<TopicFile> {
     return this.post(`/api/topics/${encodeURIComponent(topicId)}/file`, { path });
+  }
+  topicVideo(topicId: string, path: string): Promise<VideoReview> {
+    return this.post(`/api/topics/${encodeURIComponent(topicId)}/video`, { path });
   }
 
   pushWorkspace(workspaceId: string): Promise<DiffActionResult> {

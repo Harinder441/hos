@@ -3,10 +3,11 @@ import { realpathSync } from 'node:fs';
 import { basename, relative, sep } from 'node:path';
 import { z } from 'zod';
 import type { Clock } from '../adapters/clock.js';
-import type { Chat } from '../api/types.js';
+import { videoTime, type Chat } from '../api/types.js';
 import { HosError } from '../core.js';
 import { owner, ownerStart } from '../owner.js';
 import type { Store } from '../store.js';
+import { fileKind, videoVersion } from '../topic-files.js';
 import type { Ask, Page, PageNote, PageView } from './types.js';
 
 export const PAGE_STORAGE_MAX = 64 * 1024;
@@ -27,7 +28,7 @@ const STORAGE = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('list'), prefix: z.string().max(200).optional() }),
   z.strictObject({ op: z.literal('all') }),
 ]);
-const ANCHOR = z.strictObject({ quote: z.string().trim().min(1).max(1000), prefix: z.string().max(200), suffix: z.string().max(200) });
+const ANCHOR = z.strictObject({ quote: z.string().trim().min(1).max(1000), prefix: z.string().max(200), suffix: z.string().max(200), at: z.number().min(0).max(86_400).optional() });
 const NOTE = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('comment'), text: z.string().trim().min(1).max(4000), anchor: ANCHOR }),
   z.strictObject({ kind: z.literal('feedback'), text: z.string().trim().min(1).max(4000) }),
@@ -77,6 +78,20 @@ export class Pages {
     const page: Page = { id: `p${randomBytes(8).toString('hex')}`, file, topicId, chatId, followChatId: null, sends: 0, asks: {}, report: {}, sentReport: null, createdAt: now, updatedAt: now };
     this.store.savePage(page);
     return page;
+  }
+
+  openVideo(file: string, topicId: string, versions: string[]): Page {
+    const page = this.open(file, { topic: topicId });
+    if (this.followed(page)) return page;
+    const follow = versions
+      .flatMap((other) => (other === file ? [] : [this.store.pageFor(other, page.topicId)].filter((p): p is Page => !!p)))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((p) => this.followed(p))
+      .find((chat) => chat);
+    if (!follow) return page;
+    const next = { ...page, followChatId: follow.id, updatedAt: this.clock.now() };
+    this.store.savePage(next);
+    return next;
   }
 
   private require(id: string): Page {
@@ -202,7 +217,7 @@ export class Pages {
     if (found.length > 1) throw new HosError(409, `${which} matches ${found.length} pages: ${found.map((p) => `${p.id} (${this.shown(p.file)})`).join(', ')}; pass a page id`);
     const page = found[0]!;
     const sent = (to: string | null | undefined, at: number | null | undefined) => (at == null ? 'unsent' : to ? `sent to chat ${to.slice(0, 8)}` : 'sent');
-    const notes = this.store.pageNotes(page.id).map((n) => `- ${n.ref} · ${n.kind}${n.anchor ? ` on "${oneLine(n.anchor.quote, 200)}"` : ''}: ${n.text} · ${sent(n.sentTo, n.sentAt)}`);
+    const notes = this.store.pageNotes(page.id).map((n) => `- ${n.ref} · ${n.kind}${n.anchor?.at !== undefined ? ` at ${videoTime(n.anchor.at)}` : n.anchor ? ` on "${oneLine(n.anchor.quote, 200)}"` : ''}: ${n.text} · ${sent(n.sentTo, n.sentAt)}`);
     const answers = answered(page).map(([id, a]) => `- ${id} "${oneLine(a.q, 120)}": ${a.value} · ${a.sentAt === undefined ? 'unsent' : 'sent'}`);
     const from = page.chatId ? `, opened from chat ${page.chatId.slice(0, 8)}` : '';
     return [
@@ -228,10 +243,16 @@ export class Pages {
     const topic = this.store.getTopic(page.topicId);
     const where = [topic ? `topic ${topic.title}` : '', page.chatId ? `opened from chat ${page.chatId.slice(0, 8)}` : '', `send #${page.sends + 1}`].filter(Boolean).join(' · ');
     const section = (title: string, lines: string[]) => (lines.length ? [title, ...lines] : []);
-    const line = (n: PageNote) => (n.anchor ? `- ${n.ref} on "${oneLine(n.anchor.quote, 80)}": ${n.text}` : `- ${n.ref}: ${n.text}`);
+    const line = (n: PageNote) =>
+      n.anchor?.at !== undefined ? `- ${n.ref} at ${videoTime(n.anchor.at)}: ${n.text}` : n.anchor ? `- ${n.ref} on "${oneLine(n.anchor.quote, 80)}": ${n.text}` : `- ${n.ref}: ${n.text}`;
+    const video = fileKind(page.file) === 'video';
+    const comments = notes.filter((n) => n.kind === 'comment');
+    if (video) comments.sort((a, b) => (a.anchor?.at ?? 0) - (b.anchor?.at ?? 0));
     const text = [
-      `[hos] ${ownerStart()} sent notes on ${this.shown(page.file)} (${where}):`,
-      ...section(`Comments (${owner()}'s words):`, notes.filter((n) => n.kind === 'comment').map(line)),
+      video
+        ? `[hos] ${ownerStart()} sent comments on the video ${this.shown(page.file)} (version ${videoVersion(page.file)} · ${where}):`
+        : `[hos] ${ownerStart()} sent notes on ${this.shown(page.file)} (${where}):`,
+      ...section(video ? `Comments at a time in the video (${owner()}'s words):` : `Comments (${owner()}'s words):`, comments.map(line)),
       ...section(`Feedback (${owner()}'s words):`, notes.filter((n) => n.kind === 'feedback').map(line)),
       ...section(
         'Answers:',
