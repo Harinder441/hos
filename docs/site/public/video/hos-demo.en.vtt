@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:09.200
+Here's hos, running on one computer. I open a topic and give it one job: add a dark mode toggle to a sample notes app.
+
+00:00:09.200 --> 00:00:17.680
+A lead chat takes it. It reads the repo, writes two short briefs, and splits the work into two tasks you can follow on the right.
+
+00:00:17.680 --> 00:00:27.600
+Then it starts two helper chats at the same time. One writes the dark palette, and the other adds the toggle, with a small script that remembers your choice.
+
+00:00:27.600 --> 00:00:36.560
+When both are done, a reviewer reads the diff and catches a real bug: nothing loads the new palette, so the toggle would do nothing at all.
+
+00:00:36.560 --> 00:00:43.040
+So the lead starts a fix chat to link the stylesheet, and a second review checks the fix and passes it.
+
+00:00:43.040 --> 00:00:50.280
+Then the lead reports back to me: what changed, what was checked, and what still needs a person to try by hand.
+
+00:00:50.280 --> 00:00:58.320
+I can read the whole diff right here, click any line, and leave a comment, like asking it to log why saving the setting failed.
+
+00:00:58.320 --> 00:01:08.160
+That's hos, an always-on agent OS for one computer. To try it, paste the install prompt below into Claude Code.

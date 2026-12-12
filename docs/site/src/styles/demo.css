@@ -2,6 +2,9 @@
 .demo-hero h1{font-size:clamp(34px,5vw,56px)}
 .demo-hero .lede{margin-bottom:0}
 .sample{display:inline-block;margin-top:18px;font:600 12px/1.4 var(--code);color:var(--amber);background:rgb(242 176 30 / .12);border:1px solid rgb(242 176 30 / .3);border-radius:var(--r-ctl);padding:6px 10px}
+.recorded{padding:24px 0 8px}
+.recvid{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--sunk);border:1px solid var(--line-strong);border-radius:var(--r-sheet);box-shadow:0 30px 80px rgb(0 0 0 / .45)}
+.sample-top{margin:0 0 16px}
 .player{padding:24px 0 72px}
 .pwin{border:1px solid var(--line-strong);border-radius:var(--r-sheet);overflow:hidden;background:var(--asphalt);font-size:13.5px;line-height:1.5;box-shadow:0 30px 80px rgb(0 0 0 / .45);position:relative}
 :where(.pwin) button{font:inherit;color:inherit;cursor:pointer}

@@ -10,7 +10,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const docs = (slug: string) => `${base}docs/${slug}/`;
 const gh = 'https://github.com/Harinder441';
 const title = 'hos demo: watch a team of agents ship a feature';
-const description = 'A scripted sample run of hos in your browser: a lead chat plans, helpers build, a tester and a reviewer catch bugs, and the PR lands. No install.';
+const description = 'Watch a recorded hos run, then step through a scripted sample in your browser: a lead chat plans, helpers build, a tester and a reviewer catch bugs, and the PR lands. No install.';
 const canonical = new URL(`${base}demo/`, Astro.site).href;
 const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
 ---
@@ -43,11 +43,21 @@ const ogImage = new URL(`${base}og.jpg`, Astro.site).href;
 <section class="demo-hero"><div class="wrap">
   <p class="eyebrow">Demo · no install</p>
   <h1>Watch hos ship a feature.</h1>
-  <p class="lede">A lead chat plans, three helpers build, a tester catches a bug, a reviewer finds one more, and the PR lands green. Press play, or click any chat.</p>
-  <p class="sample">{run.sample}</p>
+  <p class="lede">First a real run, recorded: a lead chat, two helpers and a reviewer ship a dark-mode toggle. Then a longer scripted run you can step through.</p>
+</div></section>
+
+<section class="recorded"><div class="wrap">
+  <video class="recvid" controls preload="metadata" playsinline width="1280" height="720" poster={`${base}video/hos-demo-poster.jpg`}>
+    <source src={`${base}video/hos-demo.webm`} type="video/webm">
+    <source src={`${base}video/hos-demo.mp4`} type="video/mp4">
+    <track kind="captions" srclang="en" label="English" src={`${base}video/hos-demo.en.vtt`}>
+  </video>
+  <p class="sample">Recorded on a sandbox hos with a made-up notes app and owner. The agents ran for real, on Claude Haiku.</p>
 </div></section>
 
 <section class="player"><div class="wrap">
+  <p class="eyebrow">Scripted sample run · press play, or click any chat</p>
+  <p class="sample sample-top">{run.sample}</p>
   <div class="pwin" id="win">
     <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span><span>hos</span><span class="rec">scripted sample run</span></div>
     <div class="pbody">
