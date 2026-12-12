@@ -11,7 +11,7 @@ import type { State } from '../state.js';
 import '../styles/home.css';
 import { AlertBanner, CalendarToday, CaptureBox, TodayTasks, UsageGauges } from './sections.js';
 
-const KIND: Record<NeedsItem['kind'], string> = { plan: 'Plan', question: 'Question', approval: 'Approval' };
+const KIND: Record<NeedsItem['kind'], string> = { plan: 'Plan', question: 'Question', approval: 'Approval', step: 'Step', task: 'Task' };
 
 function today(timeZone: string | undefined): string {
   return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone }).format(new Date()).replace(',', '');

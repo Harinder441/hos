@@ -1,6 +1,6 @@
 import type { Chat, ComputersView, Effort, InboxItem, Topic } from '../../../src/api/types.js';
 import { topicUnseen } from '../../../src/api/types.js';
-import { client } from '../lib.js';
+import { client, plural } from '../lib.js';
 import { lineageChats, openInbox, type State, type TimelineItem } from '../state.js';
 import { approvalText, runningSubagents, topicRoots } from '../topic/timeline.js';
 
@@ -15,9 +15,11 @@ export interface NeedsItem {
   id: string;
   topicId: string;
   chatId: string | null;
-  kind: 'plan' | 'question' | 'approval';
+  kind: 'plan' | 'question' | 'approval' | 'step' | 'task';
   text: string;
   at: number;
+  ref?: string;
+  priority?: 1 | 2 | 3;
 }
 export interface TopicRow {
   id: string;
@@ -80,6 +82,16 @@ export function needsYou(state: State): NeedsItem[] {
       if (!topicId) return [];
       return [{ id: item.id, topicId, chatId: item.chatId, kind: item.kind as NeedsItem['kind'], text: needsText(state, item, topicId), at: item.createdAt }];
     })
+    .concat(
+      Object.values(state.tasks).flatMap((task): NeedsItem[] => {
+        const topic = state.topics[task.topicId];
+        if (task.state !== 'blocked' || !topic || topic.state === 'archived') return [];
+        const text = task.step ? task.title : (task.question ?? task.title);
+        const chatId = task.claimedBy ?? task.createdByChat;
+        const kind = task.step ? 'step' : 'task';
+        return [{ id: `${task.topicId}:${task.ref}`, topicId: task.topicId, chatId, kind, text: text.split('\n')[0]!, at: task.createdAt, ref: task.ref, priority: task.priority }];
+      }),
+    )
     .sort((a, b) => a.at - b.at);
   needsByState.set(state, needs);
   return needs;
@@ -152,6 +164,7 @@ function signText(sign: Sign, last: Chat | undefined, needs: NeedsItem[]): strin
   switch (sign) {
     case 'needs': {
       const kind = needs[0]?.kind;
+      if (kind === 'step' || kind === 'task') return plural(needs.length, 'blocked step');
       return kind === 'plan' ? 'Plan ready for you' : kind === 'question' ? 'Waiting for your answer' : 'Waiting for your approval';
     }
     case 'running':

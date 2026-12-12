@@ -308,6 +308,18 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     (input) => reply('task_create', input, () => hos.createTask(chatId, input)),
   );
   server.registerTool(
+    'step_add',
+    {
+      description: `File a step that only ${owner()} can do (an MFA code, a command to run, a check on their phone, something to read or decide) in your topic's Steps list. Propose a priority. waits true: you cannot go on without it, so it shows as blocked in their sidebar; end your turn right after, and their "done" (with any reply) arrives as your next message. waits false: nothing waits on it, it stays open inside the topic only. For a choice between options use ask; for a plan use propose_plan.`,
+      inputSchema: {
+        text: z.string().min(1).max(500).describe('what they must do, in one line'),
+        priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2).describe('1 high, 2 normal, 3 low'),
+        waits: z.boolean().default(false).describe('true when you are blocked until it is done'),
+      },
+    },
+    (input) => reply('step_add', input, () => hos.addStep(chatId, input)),
+  );
+  server.registerTool(
     'task_claim',
     {
       description:

@@ -154,6 +154,12 @@ function SidebarTopic({ row, current, state, home, label, count = 0 }: { row: To
         <NameText text={title} naming={row.naming} />
         {row.unseen && <span className="sr">, unseen</span>}
       </a>
+      {row.needs.length > 0 && (
+        <span className="sidebar-blk" title={`${plural(row.needs.length, 'blocked step')}: a chat waits on you`}>
+          {row.needs.length}
+          <span className="sr"> {row.needs.length === 1 ? 'blocked step' : 'blocked steps'}</span>
+        </span>
+      )}
       {count > 0 && (
         <span className="sidebar-dias" title={plural(count, 'diagram')}>
           <Icon id="i-diagram" />

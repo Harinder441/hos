@@ -415,6 +415,7 @@ const ADDED_COLUMNS: Array<[table: string, column: string, definition: string]> 
   ['tasks', 'closed_by_chat', 'TEXT'],
   ['tasks', 'mirror_id', 'TEXT'],
   ['tasks', 'mirror_auto', 'INTEGER NOT NULL DEFAULT 0'],
+  ['tasks', 'step', 'INTEGER NOT NULL DEFAULT 0'],
   ['projects', 'key', 'TEXT'],
   ['projects', 'pinned', 'INTEGER NOT NULL DEFAULT 0'],
   ['projects', 'created_by', "TEXT NOT NULL DEFAULT 'human'"],
@@ -1984,8 +1985,8 @@ export class Store {
     this.db
       .prepare(
         `INSERT INTO tasks (topic_id, ref, title, depends_on, state, claimed_by, claimed_at, limit_minutes, flagged, note, created_by_chat, created_at, done_at,
-           priority, rank, criteria, evidence, question, from_snag, discovered_from, closed_by_chat, mirror_id, mirror_auto)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           priority, rank, criteria, evidence, question, from_snag, discovered_from, closed_by_chat, mirror_id, mirror_auto, step)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (topic_id, ref) DO UPDATE SET state = excluded.state, claimed_by = excluded.claimed_by, claimed_at = excluded.claimed_at,
          flagged = excluded.flagged, note = excluded.note, done_at = excluded.done_at, priority = excluded.priority, rank = excluded.rank,
          criteria = excluded.criteria, evidence = excluded.evidence, question = excluded.question, closed_by_chat = excluded.closed_by_chat,
@@ -2015,6 +2016,7 @@ export class Store {
         task.closedByChat,
         task.mirrorId,
         Number(task.mirrorAuto),
+        Number(task.step === true),
       );
   }
 
@@ -2459,6 +2461,7 @@ interface TaskRow {
   closed_by_chat: string | null;
   mirror_id: string | null;
   mirror_auto: number;
+  step: number;
 }
 
 interface CanvasRow {
@@ -2572,6 +2575,7 @@ function toTask(row: TaskRow): Task {
     closedByChat: row.closed_by_chat,
     mirrorId: row.mirror_id,
     mirrorAuto: row.mirror_auto === 1,
+    ...(row.step === 1 ? { step: true } : {}),
   };
 }
 

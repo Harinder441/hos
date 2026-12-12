@@ -716,6 +716,7 @@ export interface Task {
   closedByChat: string | null;
   mirrorId: string | null;
   mirrorAuto: boolean;
+  step?: boolean;
 }
 
 export interface TaskPatch {
@@ -726,6 +727,7 @@ export interface TaskPatch {
   evidence?: string;
   question?: string;
   reason?: string;
+  note?: string;
 }
 
 export type WindowEffect = 'cheaper_models' | 'top_priorities_only' | 'pause_batch';

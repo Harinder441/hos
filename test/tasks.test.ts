@@ -303,3 +303,41 @@ test('a task created without limit_minutes is never flagged, however long its cl
   expect(claimed.output).not.toContain('Time limit');
   expect((await hos.client.listTasks(workspace.id))[0]).toMatchObject({ ref: 'T1', state: 'claimed', flagged: false, limitMinutes: null });
 });
+
+test('step_add files steps only the owner can do: chats cannot claim or close them, and marking a blocked one done wakes its chat with the reply', async () => {
+  const { hos, workspace, lead, a } = await setup();
+  const stream = collect(hos.client);
+  const open = await bus(hos, lead.id, 'step_add', { text: 'Read the strategy page', priority: 3 });
+  const blocked = await bus(hos, a.id, 'step_add', { text: 'Send the 6-digit MFA code', priority: 1, waits: true });
+  await bus(hos, lead.id, 'task_create', { title: 'Ship the orders API' });
+
+  const next = await bus(hos, a.id, 'task_claim');
+  const claimStep = await bus(hos, a.id, 'task_claim', { task: 'T2' });
+  const closeStep = await bus(hos, a.id, 'task_complete', { task: 'T2', evidence: 'commit 1a2b3c4' });
+  const list = await bus(hos, lead.id, 'tasks');
+
+  expect(open).toMatchObject({ isError: false, output: expect.stringContaining('Filed step T1 (P3, open)') });
+  expect(blocked).toMatchObject({ isError: false, output: expect.stringContaining('Filed step T2 (P1, blocked). End your turn') });
+  expect(next.output).toContain('Claimed T3');
+  expect(claimStep).toMatchObject({ isError: true, output: expect.stringContaining('T2 is a step for') });
+  expect(closeStep).toMatchObject({ isError: true, output: expect.stringContaining('only they mark it done') });
+  expect(list.output).toMatch(/T2 \[P1 step for .*, blocked\] Send the 6-digit MFA code/);
+  expect(await hos.client.listTasks(workspace.id)).toEqual([
+    expect.objectContaining({ ref: 'T1', state: 'open', step: true, priority: 3, createdByChat: lead.id }),
+    expect.objectContaining({ ref: 'T2', state: 'blocked', step: true, priority: 1, createdByChat: a.id }),
+    expect.not.objectContaining({ step: true }),
+  ]);
+
+  await hos.client.updateTask(workspace.id, 'T2', { priority: 2 });
+  const done = await hos.client.updateTask(workspace.id, 'T2', { state: 'done', note: '123456' });
+  const woke = await stream.until((es) => es.some((e) => e.type === 'message.user' && e.chatId === a.id && e.from === 'hos' && e.text.includes('did step T2')));
+  const again = await hos.client.updateTask(workspace.id, 'T2', { state: 'done' }).catch((e: Error) => e.message);
+  const openDone = await hos.client.updateTask(workspace.id, 'T1', { state: 'done' });
+
+  expect(done).toMatchObject({ ref: 'T2', state: 'done', priority: 2, evidence: null });
+  const notice = woke.find((e) => e.type === 'message.user' && e.chatId === a.id && e.text.includes('did step T2'));
+  expect(notice).toMatchObject({ text: expect.stringContaining('Send the 6-digit MFA code. Their reply: 123456') });
+  expect(again).toContain('already done');
+  expect(openDone).toMatchObject({ ref: 'T1', state: 'done' });
+  expect(JSON.stringify(await hos.client.listTasks(workspace.id))).not.toContain('123456');
+});

@@ -1223,7 +1223,7 @@ function taskPatch(body: Record<string, unknown>): TaskPatch {
     if (!check || !Number.isInteger(check.index) || typeof check.met !== 'boolean') throw new HosError(400, 'check is { index, met }');
     patch.check = { index: check.index as number, met: check.met };
   }
-  for (const key of ['evidence', 'question', 'reason'] as const) {
+  for (const key of ['evidence', 'question', 'reason', 'note'] as const) {
     if (body[key] !== undefined) patch[key] = text(body, key);
   }
   return patch;

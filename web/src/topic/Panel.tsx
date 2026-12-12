@@ -7,6 +7,7 @@ import { useMenu, type MenuItem } from '../shell/Menu.js';
 import type { State } from '../state.js';
 import { TerminalView } from '../Terminal.js';
 import { onDockTerminal, readDockTabs, writeDockTabs } from './dock.js';
+import { stepCounts, StepsPanel, topicSteps } from './StepsPanel.js';
 import { activeTasks, TasksPanel, useTopicTasks } from './TasksPanel.js';
 
 export function WorkspacesPanel({ topicId, state }: { topicId: string; state: State }) {
@@ -15,8 +16,10 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const [workspaces, setWorkspaces] = useState<PanelWorkspace[]>();
   const [error, setError] = useState<string>();
   const topic = state.topics[topicId];
-  const tasks = useTopicTasks(topicId, state);
-  const [view, setView] = useState<'tasks' | 'workspaces'>();
+  const all = useTopicTasks(topicId, state);
+  const tasks = all.filter((task) => !task.step);
+  const steps = topicSteps(state, topicId, all);
+  const [view, setView] = useState<'steps' | 'tasks' | 'workspaces'>();
   const [adding, setAdding] = useState(false);
   // One refetch per attach, detach, setup change and workspace.git event of this topic.
   const fetchKey = (topic?.workspaceIds ?? [])
@@ -117,11 +120,15 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const ready = folders.filter((w) => w.setup === 'ready');
   const newIn = shownFolder && ready.includes(shownFolder) ? [shownFolder, ...ready.filter((w) => w !== shownFolder)] : ready;
   const activeCount = activeTasks(tasks).length;
-  const shownView = view ?? (activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
+  const stepCount = stepCounts(steps);
+  const shownView = view ?? (stepCount.blocked > 0 ? 'steps' : activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
   return (
     <>
       <div className="panel-head">
         <div className="panel-tabs" role="tablist" aria-label="Panel">
+          <button type="button" role="tab" aria-selected={shownView === 'steps'} title="What only you can do here: blocked first, then open" onClick={() => setView('steps')}>
+            Steps <span className="panel-count">{stepCount.blocked + stepCount.open}</span>
+          </button>
           <button type="button" role="tab" aria-selected={shownView === 'tasks'} title="Tasks for this topic, by priority" onClick={() => setView('tasks')}>
             Tasks <span className="panel-count">{activeCount}</span>
           </button>
@@ -136,7 +143,9 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
         )}
         <IconButton className="icon-btn panel-close" icon="i-x" label="Close workspaces" tip="Close the panel" onClick={panel.toggle} />
       </div>
-      {shownView === 'tasks' ? (
+      {shownView === 'steps' ? (
+        <StepsPanel topicId={topicId} state={state} steps={steps} />
+      ) : shownView === 'tasks' ? (
         <TasksPanel topicId={topicId} tasks={tasks} adding={adding} onAdded={() => setAdding(false)} />
       ) : (
         <>

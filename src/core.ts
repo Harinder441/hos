@@ -1966,6 +1966,18 @@ export class Hos {
     return { outcome: 'ok', text: `Created ${task.ref} (P${task.priority})${after}. Workers claim it with task_claim.` };
   }
 
+  addStep(chatId: string, input: { text: string; priority?: TaskPriority; waits?: boolean }): BusReply {
+    const chat = this.requireChat(chatId);
+    const waits = input.waits === true;
+    const step = this.tasks.create(chat.topicId, chat, { title: input.text, ...(input.priority ? { priority: input.priority } : {}), step: { waits } });
+    return {
+      outcome: 'ok',
+      text: waits
+        ? `Filed step ${step.ref} (P${step.priority}, blocked). End your turn now; when ${owner()} marks it done, that arrives as your next message.`
+        : `Filed step ${step.ref} (P${step.priority}, open). Nothing waits on it; you hear when ${owner()} marks it done.`,
+    };
+  }
+
   claimTask(chatId: string, ref?: string): BusReply {
     return this.tasks.claim(this.requireChat(chatId), ref);
   }
@@ -2007,7 +2019,9 @@ export class Hos {
     if (patch.priority !== undefined && ![1, 2, 3].includes(patch.priority)) throw new HosError(400, 'priority is 1, 2 or 3');
     const reply = this.tasks.update(topic.id, null, ref, patch);
     if (reply.outcome !== 'ok') throw new HosError(409, reply.text);
-    return this.requireTask(topic.id, ref);
+    const task = this.requireTask(topic.id, ref);
+    if (task.step && patch.state === 'done' && task.createdByChat) void this.flushChatNotices(task.createdByChat);
+    return task;
   }
 
   async linkTask(topicId: string, ref: string, link: boolean): Promise<Task> {

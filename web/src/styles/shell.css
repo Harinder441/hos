@@ -444,6 +444,26 @@
   grid-template-columns: 14px 6px minmax(0, 1fr) auto;
 }
 
+li.sidebar-topic:has(.sidebar-blk) {
+  grid-template-columns: 14px 6px minmax(0, 1fr);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+}
+
+.sidebar-blk {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--amber-ink);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .sidebar-home {
   color: var(--faint);
   font-size: 10.5px;

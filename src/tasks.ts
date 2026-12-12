@@ -21,6 +21,7 @@ export interface NewTask {
   criteria?: string[];
   foundWhile?: string;
   fromSnag?: string;
+  step?: { waits: boolean };
 }
 
 export type TaskChanged = (before: Task | null, after: Task) => void;
@@ -48,7 +49,7 @@ export class Tasks {
       ref: `T${this.store.nextTaskNumber(topicId)}`,
       title: input.title.trim(),
       dependsOn: input.dependsOn ?? [],
-      state: input.foundWhile ? 'proposed' : 'open',
+      state: input.step?.waits ? 'blocked' : input.foundWhile ? 'proposed' : 'open',
       claimedBy: null,
       claimedAt: null,
       limitMinutes: input.limitMinutes ?? null,
@@ -67,6 +68,7 @@ export class Tasks {
       closedByChat: null,
       mirrorId: null,
       mirrorAuto: false,
+      ...(input.step ? { step: true } : {}),
     };
     this.save(null, task);
     return task;
@@ -75,13 +77,14 @@ export class Tasks {
   claim(chat: Chat, ref: string | undefined): BusReply {
     const tasks = this.store.tasks(chat.topicId);
     if (!ref) {
-      const ready = ordered(tasks).find((t) => t.state === 'open' && !this.blockers(t, tasks).length);
+      const ready = ordered(tasks).find((t) => t.state === 'open' && !t.step && !this.blockers(t, tasks).length);
       if (ready) return this.take(chat, ready);
-      const waiting = ordered(tasks).filter((t) => t.state === 'open').map((t) => `${t.ref} waits for ${this.blockers(t, tasks).join(', ')}`);
+      const waiting = ordered(tasks).filter((t) => t.state === 'open' && !t.step).map((t) => `${t.ref} waits for ${this.blockers(t, tasks).join(', ')}`);
       return { outcome: 'ok', text: `No task is ready to claim.${waiting.length ? ` ${waiting.join('; ')}.` : ''}` };
     }
     const task = tasks.find((t) => t.ref === taskRef(ref));
     if (!task) return { outcome: 'refused', text: `There is no task ${ref} in your topic; call tasks to see the list.` };
+    if (task.step) return { outcome: 'refused', text: `${task.ref} is a step for ${owner()}; only they can do it.` };
     if (task.state === 'claimed' && task.claimedBy === chat.id) return { outcome: 'ok', text: `You already hold ${task.ref}.` };
     if (task.claimedBy !== chat.id && ACTIVE.includes(task.state) && this.canTakeOver(task, chat)) return this.take(chat, task);
     if (task.state === 'claimed') return { outcome: 'refused', text: `${task.ref} is claimed by ${this.chatName(task.claimedBy)}.` };
@@ -96,7 +99,8 @@ export class Tasks {
     const tasks = this.store.tasks(topicId);
     const found = tasks.find((t) => t.ref === taskRef(ref));
     if (!found) return { outcome: 'refused', text: `There is no task ${ref} in your topic.` };
-    const claiming = by && found.state === 'open' && !this.blockers(found, tasks).length;
+    if (found.step) return by ? { outcome: 'refused', text: `${found.ref} is a step for ${owner()}; only they mark it done (drop it with task_update if it is no longer needed).` } : this.finishStep(found, undefined);
+    const claiming =by && found.state === 'open' && !this.blockers(found, tasks).length;
     const task: Task = claiming ? { ...found, state: 'claimed', claimedBy: by.id, claimedAt: this.clock.now(), flagged: false } : found;
     if (task.state === 'done') return { outcome: 'refused', text: `${task.ref} is already done.` };
     if (task.state !== 'claimed' && task.state !== 'review') return { outcome: 'refused', text: `${task.ref} is ${stateLabel(task.state)}; only a claimed or review task can be done.` };
@@ -135,6 +139,7 @@ export class Tasks {
     const tasks = this.store.tasks(topicId);
     const task = tasks.find((t) => t.ref === taskRef(ref));
     if (!task) return { outcome: 'refused', text: `There is no task ${ref} in your topic.` };
+    if (patch.state === 'done' && task.step && !by) return this.finishStep(task, patch.note);
     if (patch.state === 'done') return this.complete(topicId, by, task.ref, patch.evidence);
     let next: Task = { ...task };
     const said: string[] = [];
@@ -172,6 +177,17 @@ export class Tasks {
     return { outcome: 'ok', text: `${task.ref}: ${said.join(', ') || 'nothing changed'}.` };
   }
 
+  private finishStep(task: Task, note: string | undefined): BusReply {
+    if (task.state === 'done' || task.state === 'dropped') return { outcome: 'refused', text: `${task.ref} is already ${task.state}.` };
+    const now = this.clock.now();
+    this.save(task, { ...task, state: 'done', doneAt: now, question: null });
+    if (task.createdByChat) {
+      const reply = note?.trim() ? ` Their reply: ${note.trim().slice(0, 1000)}` : '';
+      this.store.insertNotice(task.createdByChat, `${owner()} did step ${task.ref}: ${task.title.split('\n')[0]!.slice(0, 200)}.${reply}`, now, task.state === 'blocked');
+    }
+    return { outcome: 'ok', text: `${task.ref} is done.` };
+  }
+
   setMirror(topicId: string, ref: string, mirrorId: string | null, auto: boolean): void {
     const task = this.store.tasks(topicId).find((t) => t.ref === ref);
     if (task) this.save(task, { ...task, mirrorId, mirrorAuto: mirrorId ? auto : false });
@@ -181,8 +197,9 @@ export class Tasks {
     const tasks = this.store.tasks(chat.topicId);
     if (!tasks.length) return { outcome: 'ok', text: 'Your topic has no tasks yet.' };
     const line = (t: Task) => {
-      const status =
-        t.state === 'claimed'
+      const status = t.step
+        ? `step for ${owner()}, ${t.state}`
+        : t.state === 'claimed'
           ? `claimed by ${t.claimedBy === chat.id ? 'you' : `chat ${t.claimedBy!.slice(0, 8)}`}`
           : t.state === 'open'
             ? this.blockers(t, tasks).length ? 'open, blocked' : 'open, ready'
@@ -197,7 +214,7 @@ export class Tasks {
   }
 
   summary(topicId: string): string | null {
-    const tasks = this.store.tasks(topicId).filter((t) => t.state !== 'proposed' && t.state !== 'dropped');
+    const tasks = this.store.tasks(topicId).filter((t) => !t.step && t.state !== 'proposed' && t.state !== 'dropped');
     if (!tasks.length) return null;
     const done = tasks.filter((t) => t.state === 'done').length;
     const next = ordered(tasks)

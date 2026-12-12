@@ -270,6 +270,52 @@
   opacity: 0.6;
 }
 
+.steps .tasks-sum {
+  justify-content: space-between;
+}
+
+.steps-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.step .task-row {
+  height: auto;
+  min-height: 44px;
+}
+
+.step .task-main {
+  grid-template-columns: 24px 14px minmax(0, 1fr);
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.step-txt {
+  display: grid;
+  min-width: 0;
+}
+
+.step-txt small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  color: var(--faint);
+}
+
+.step.done .task-row {
+  opacity: 0.6;
+}
+
+.step-full {
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+}
+
 .panel-close {
   margin-left: auto;
   display: none;
