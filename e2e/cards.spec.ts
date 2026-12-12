@@ -93,7 +93,7 @@ test('the composer offers model and effort in one picker, Stop pauses the chat, 
   const pane = main(page);
   const composer = pane.getByRole('form', { name: 'Composer' });
 
-  await expect(composer.getByRole('button')).toHaveText(['default · default', '', '']);
+  await expect(composer.getByRole('button')).toHaveText(['default · default', 'Browser off', '']);
   await expect(composer.getByRole('status', { name: 'Queued message' })).toHaveCount(0);
 
   const long = `slowly ${'and on '.repeat(40)}done`;

@@ -361,7 +361,7 @@ test("switching an idle chat's profile restarts it on the same session with the 
   const restarted = specs().at(-1)!;
   expect(specs()).toHaveLength(2);
   expect(restarted.resume).toBe(session);
-  expect(restarted.allowSkills).toEqual(['work-in', 'handoff']);
+  expect(restarted.allowSkills).toEqual(['work-in', 'handoff', 'canvas']);
   expect(restarted.profileAppend).toContain('engineer body.');
   expect(restarted.profileAppend).not.toContain('life body.');
   expect(restarted.model).toBe('claude-opus-5-5');
@@ -389,7 +389,7 @@ test('a switch asked for after the turn waits for a mid-turn chat to finish its 
   await hos.clock.advance(60_000);
   await events.until(() => replies() === 1);
   await events.until(() => specs().length === 2);
-  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff', 'canvas']);
   await events.until((es) => es.some((e) => e.type === 'chat.profile' && !e.queued));
   expect((await hos.client.snapshot()).state.chats[chat.id]!.profile).toBe('engineer');
 });
@@ -405,7 +405,7 @@ test('Stop and switch now restarts a mid-turn chat at once; an unknown profile o
   await events.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'running'));
   expect((await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'now' })).profile).toBe('engineer');
   expect(specs()).toHaveLength(2);
-  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff', 'canvas']);
 });
 
 test('Stop on a chat with a queued switch applies it at once; a chat refreshing its context or killed refuses a switch', async () => {
@@ -414,7 +414,7 @@ test('Stop on a chat with a queued switch applies it at once; a chat refreshing 
   await events.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'running'));
   await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'after_turn' });
   expect((await hos.client.stopChat(chat.id)).profile).toBe('engineer');
-  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff', 'canvas']);
   expect(events.events.filter((e) => e.type === 'chat.restarted' && e.chatId === chat.id)).toHaveLength(0);
 
   await hos.client.setChatPick(chat.id, { profile: 'refresher' });
