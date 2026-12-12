@@ -19,7 +19,7 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const all = useTopicTasks(topicId, state);
   const tasks = all.filter((task) => !task.step);
   const steps = topicSteps(state, topicId, all);
-  const [view, setView] = useState<'steps' | 'tasks' | 'workspaces'>();
+  const [view, setView] = useState<'steps' | 'tasks' | 'workspaces' | undefined>(() => (stepCounts(steps).blocked > 0 ? 'steps' : undefined));
   const [adding, setAdding] = useState(false);
   // One refetch per attach, detach, setup change and workspace.git event of this topic.
   const fetchKey = (topic?.workspaceIds ?? [])
@@ -121,10 +121,7 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const newIn = shownFolder && ready.includes(shownFolder) ? [shownFolder, ...ready.filter((w) => w !== shownFolder)] : ready;
   const activeCount = activeTasks(tasks).length;
   const stepCount = stepCounts(steps);
-  useEffect(() => {
-    if (view === undefined && stepCount.blocked > 0) setView('steps');
-  }, [view, stepCount.blocked]);
-  const shownView = view ??(stepCount.blocked > 0 ? 'steps' : activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
+  const shownView = view ?? (activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
   return (
     <>
       <div className="panel-head">

@@ -324,7 +324,7 @@ test('step_add files steps only the owner can do: chats cannot claim or close th
   expect(list.output).toMatch(/T2 \[P1 step for .*, blocked\] Send the 6-digit MFA code/);
   expect(await hos.client.listTasks(workspace.id)).toEqual([
     expect.objectContaining({ ref: 'T1', state: 'open', step: true, priority: 3, createdByChat: lead.id }),
-    expect.objectContaining({ ref: 'T2', state: 'blocked', step: true, priority: 1, createdByChat: a.id }),
+    expect.objectContaining({ ref: 'T2', state: 'blocked', step: true, priority: 1, createdByChat: a.id, mirrorId: null }),
     expect.not.objectContaining({ step: true }),
   ]);
 

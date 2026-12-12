@@ -2072,7 +2072,7 @@ export class Hos {
       } else if (before && before.priority !== after.priority) void userTasks.setPriority(id, MIRROR_PRIORITY[after.priority]).catch(failed);
       return;
     }
-    if (!waits || before?.state === 'review' || before?.state === 'blocked') return;
+    if (after.step || !waits || before?.state === 'review' || before?.state === 'blocked') return;
     const topic = this.store.getTopic(after.topicId);
     if (topic) void this.mirrorTask(topic, after, true).then((error) => error && failed(error), failed);
   }
