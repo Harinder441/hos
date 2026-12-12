@@ -41,18 +41,18 @@ async function world() {
 
 const CANVAS_TOOLS = ['canvas_create', 'canvas_update', 'canvas_read'];
 
-test('the canvas tools exist, deferred, for a profile that lists the canvas skill and for generic (every skill); a narrower list without it gets none', async () => {
-  const { chat } = await world();
+test('the canvas tools exist, deferred, for every profile, and a profile with a narrower skill list still gets the canvas skill', async () => {
+  const { hos, chat } = await world();
   const learner = await chat('learner');
   const engineer = await chat('engineer');
   const generic = await chat('generic');
 
-  for (const own of [learner, generic]) {
+  for (const own of [learner, engineer, generic]) {
     const mine = (await own.tools()).filter((t) => CANVAS_TOOLS.includes(t.name));
     expect(mine.map((t) => [t.name, t.alwaysLoad])).toEqual(CANVAS_TOOLS.map((name) => [name, false]));
   }
-  expect((await engineer.tools()).map((t) => t.name).filter((n) => n.startsWith('canvas_'))).toEqual([]);
-  expect((await engineer.call('canvas_create', { title: 'x', blocks: [{ kind: 'callout', text: 'hi' }] })).isError).toBe(true);
+  expect(await engineer.call('canvas_create', { title: 'x', blocks: [{ kind: 'callout', text: 'hi' }] })).toMatchObject({ isError: false });
+  expect(hos.agentRuntime.started.filter((s) => s.chatId === engineer.chat.id).at(-1)!.allowSkills).toContain('canvas');
 });
 
 test('canvas_create returns one line; the card payload carries the versioned spec, ELK layout for the diagrams and the open questions', async () => {
@@ -202,7 +202,7 @@ test('the 11th open canvas closes the oldest; its unsent draft is kept and Show 
   expect((await hos.client.canvas(topic.id, 'C1')).state).toBe('open');
 });
 
-test('the briefing lists open canvases in one line, only for chats with the tools', async () => {
+test('the briefing lists open canvases in one line, for every profile', async () => {
   const { hos, stream, chat } = await world();
   const learner = await chat('learner');
   const engineer = await chat('engineer');
@@ -214,8 +214,9 @@ test('the briefing lists open canvases in one line, only for chats with the tool
     const es = await stream.until((all) => all.some((e) => e.type === 'message.completed' && e.chatId === id));
     return (es.find((e) => e.type === 'message.completed' && e.chatId === id) as Extract<HosEvent, { type: 'message.completed' }>).text;
   };
-  expect((await briefing(learner.chat.id)).split('\n').filter((l) => l.startsWith('Canvases here'))).toEqual(['Canvases here (canvas_read <id> for the user\'s place and answers): C1 "Idempotency keys"']);
-  expect(await briefing(engineer.chat.id)).not.toContain('Canvases');
+  for (const id of [learner.chat.id, engineer.chat.id]) {
+    expect((await briefing(id)).split('\n').filter((l) => l.startsWith('Canvases here'))).toEqual(['Canvases here (canvas_read <id> for the user\'s place and answers): C1 "Idempotency keys"']);
+  }
 });
 
 test('an html block must be a page in the brain; its grant serves it with no network and the bridge, and its state goes labelled as the page’s', async () => {

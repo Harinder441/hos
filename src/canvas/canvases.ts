@@ -5,18 +5,11 @@ import type { Clock } from '../adapters/clock.js';
 import type { BusReply, Recorder } from '../bus.js';
 import { HosError } from '../core.js';
 import { owner, ownerStart } from '../owner.js';
-import type { Profile } from '../profiles.js';
 import type { Store } from '../store.js';
 import { clip } from './kinds/common.js';
 import { layoutSpec } from './layout.js';
 import { LIMITS, SpecError, answerable, applyOps, emptyDraft, parseSpec, pendingAnswers, readText, submitText, upgrade } from './spec.js';
 import type { Canvas, Draft, Spec } from './types.js';
-
-export const CANVAS_SKILL = 'canvas';
-
-export function canvasOn(profile: Pick<Profile, 'skills'>): boolean {
-  return profile.skills === 'all' || profile.skills.includes(CANVAS_SKILL);
-}
 
 export function canvasLine(store: Store, topicId: string): string | null {
   const open = store.canvases(topicId).filter((c) => c.state === 'open').slice(-6);

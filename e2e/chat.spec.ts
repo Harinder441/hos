@@ -102,3 +102,30 @@ test('on a phone a long path, a 200-character code line and a 6-column table sta
   await expect.poll(() => reply.locator('.md-table').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath(`overflow-${info.project.name}.png`) });
 });
+
+test('a new chat in a topic links another chat from its tab menu before it starts, and the link holds once it is sent', async ({ page }, info) => {
+  const { topicId } = await newTopic({ title: `draft-link-${info.project.name}`, repo: tempGitRepo() });
+  await signIn(page);
+  await page.goto(topicHash(topicId));
+  const pane = page.getByRole('main');
+  const tabs = page.getByRole('tablist', { name: 'Chats in this topic' });
+
+  await pane.getByLabel('Message').fill('name it Linked Source Tab');
+  await pane.getByRole('button', { name: 'Send' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Linked Source Tab' })).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole('button', { name: 'New chat in this topic' }).click();
+  await tabs.getByRole('tab', { name: /New chat/ }).click({ button: 'right' });
+  await page.getByRole('menu', { name: 'Actions for New chat' }).getByRole('menuitem', { name: 'Link chat…' }).click();
+  await page.getByRole('dialog', { name: 'Link chat' }).getByRole('button', { name: /Linked Source Tab/ }).click();
+  const linked = pane.getByRole('list', { name: 'Linked' });
+  await expect(linked.getByRole('link', { name: /Linked Source Tab/ })).toBeVisible();
+  await page.screenshot({ path: info.outputPath(`draft-link-${info.project.name}.png`) });
+
+  await pane.getByLabel('Message').fill('name it Linking Tab');
+  await pane.getByRole('button', { name: 'Send' }).click();
+  await expect(tabs.getByRole('tab', { name: 'Linking Tab' })).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 });
+  await expect(linked.getByRole('link', { name: /Linked Source Tab/ })).toBeVisible();
+  await page.getByRole('button', { name: 'New chat in this topic' }).click();
+  await expect(pane.getByRole('list', { name: 'Linked' })).toHaveCount(0);
+});

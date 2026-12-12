@@ -233,8 +233,10 @@ export function profileAppend(profiles: Profiles, profile: Profile): string | un
   return parts.length ? parts.join('\n\n') : undefined;
 }
 
+const CANVAS_SKILL = 'canvas';
+
 export function allowedSkills(profile: Profile): string[] | undefined {
-  return profile.skills === 'all' ? undefined : [...new Set([...profile.skills, profile.handoffSkill])];
+  return profile.skills === 'all' ? undefined : [...new Set([...profile.skills, profile.handoffSkill, CANVAS_SKILL])];
 }
 
 export function mayStart(profile: Profile, id: string): boolean {

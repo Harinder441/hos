@@ -9,7 +9,7 @@ import {
   noticeHeader,
   type Workspace,
 } from './api/types.js';
-import { canvasLine, canvasOn } from './canvas/canvases.js';
+import { canvasLine } from './canvas/canvases.js';
 import type { Diagrams } from './diagrams.js';
 import { LIVE_STATES } from './governor.js';
 import type { HistoryEntry } from './history.js';
@@ -282,7 +282,7 @@ export class Bus {
     const diagrams = this.diagrams?.linked(topic.id, chat.lineageId) ?? [];
     const { profile, notice } = profileFor(loadProfiles(this.brainDir), chat.profile);
     const brainSha = topic.home ? this.store.meta(COMPUTER_SHA_META + chatId) : undefined;
-    const canvases = canvasOn(profile) ? canvasLine(this.store, topic.id) : null;
+    const canvases = profile.hideTools.includes('canvas_read') ? null : canvasLine(this.store, topic.id);
     return [
       `[hos briefing] Topic "${topic.title}" (id ${topic.id}). ${where}${chat.worktreePath ? ` Your own worktree: ${chat.worktreePath}.` : ''} Profile: ${profile.id}${notice ? ` (${notice})` : ''}.`,
       ...(brainSha

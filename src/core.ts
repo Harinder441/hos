@@ -104,7 +104,7 @@ import {
 } from './work.js';
 import { Bus, COMPUTER_SHA_META, ftsQuery, searchWords, senderLabel, tokens, type BusLimits, type BusReply } from './bus.js';
 import { Tasks, taskRef } from './tasks.js';
-import { Canvases, canvasOn } from './canvas/canvases.js';
+import { Canvases } from './canvas/canvases.js';
 import { Pages } from './pages/pages.js';
 import { validateCommand } from './cli/common.js';
 import type { TasksSource } from './plugins/types.js';
@@ -3662,12 +3662,15 @@ export class Hos {
   private noticeLeads(chatId: string, tokens: number, limit: number): void {
     if (this.store.meta(CONTEXT_NOTICE_META + chatId)) return;
     const chat = this.store.getChat(chatId)!;
-    const leads = this.store.chatsInTopic(chat.topicId).filter((c) => c.profile === 'lead' && c.id !== chatId && isLive(c.state));
+    const live = this.store.chatsInTopic(chat.topicId).filter((c) => c.id !== chatId && isLive(c.state));
+    const leads = live.filter((c) => c.profile === 'lead');
     if (!leads.length) return;
+    const parentLineage = chat.parentId ? this.store.getChat(chat.parentId)?.lineageId : undefined;
+    const parent = parentLineage ? live.find((c) => c.lineageId === parentLineage) : undefined;
     this.store.setMeta(CONTEXT_NOTICE_META + chatId, String(tokens));
     const title = chat.title ? ` "${firstLine(chat.title, NOTICE_CHARS)}"` : '';
     const text = `chat ${chatId.slice(0, 8)}${title} (${chat.profile ?? chat.role}) is at ${kilo(tokens)} of the ${kilo(limit)} context limit`;
-    for (const lead of leads) this.notify(lead.id, text, chatId);
+    for (const to of parent ? [parent] : leads) this.notify(to.id, text, chatId);
   }
 
   private quietBlocker(chatId: string): string | null {
@@ -4239,11 +4242,6 @@ export class Hos {
   hiddenBusTools(chatId: string): string[] {
     const chat = this.store.getChat(chatId);
     return chat ? profileFor(this.profiles(), chat.profile).profile.hideTools : [];
-  }
-
-  canvasTools(chatId: string): boolean {
-    const chat = this.store.getChat(chatId);
-    return !!chat && canvasOn(profileFor(this.profiles(), chat.profile).profile);
   }
 
   private launchProfile(chat: Chat): { allowSkills?: string[]; profileAppend?: string; hideTools?: string[] } {

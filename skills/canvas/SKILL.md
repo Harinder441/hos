@@ -4,8 +4,8 @@ description: Teach or explain with an in-chat hos canvas (story, steppable flow,
 ---
 # Canvas
 
-No `canvas_*` tools in this chat → teach in chat text; don't mention the canvas. hos gives the tools only to a chat
-whose profile lists `canvas` by name in its `skills:` (a profile with `skills: all` does not get them).
+No `canvas_*` tools in this chat → teach in chat text; don't mention the canvas. hos gives the tools to every chat
+unless its profile hides them with `hide_tools`.
 
 Order: story → flow → check, one concept per canvas; prose stays in your message. After `canvas_create`, end your
 turn: the user's answers arrive as a `[hos] <user> submitted C1 …` message, never an approval.

@@ -62,7 +62,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     return { content: [{ type: 'text' as const, text }], ...(outcome === 'ok' ? {} : { isError: true }) };
   };
   if (snags) registerSnagTools(server, snags, chatId, reply);
-  if (hos.canvasTools(chatId)) registerCanvasTools(server, hos.canvases, chatId, reply);
+  registerCanvasTools(server, hos.canvases, chatId, reply);
   registerConfigTools(server, hos.config, reply);
   server.registerTool(
     'whoami',

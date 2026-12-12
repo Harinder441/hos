@@ -10,6 +10,7 @@ export interface DraftFile {
 export interface Draft {
   text: string;
   files: DraftFile[];
+  links?: Array<{ kind: 'chat' | 'diagram'; target: string }>;
 }
 
 const KEY = 'hos.drafts';
@@ -33,7 +34,7 @@ function subscribe(listener: () => void) {
 export function updateDraft(id: string, update: (draft: Draft) => Draft): void {
   const next = update(drafts[id] ?? EMPTY);
   const { [id]: _old, ...rest } = drafts;
-  drafts = next.text || next.files.length ? { ...rest, [id]: next } : rest;
+  drafts = next.text || next.files.length || next.links?.length ? { ...rest, [id]: next } : rest;
   const saved = Object.fromEntries(Object.entries(drafts).map(([key, draft]) => [key, { ...draft, files: draft.files.filter((file) => file.path) }]));
   localStorage.setItem(KEY, JSON.stringify(saved));
   for (const listener of listeners) listener();

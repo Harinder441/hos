@@ -8,6 +8,7 @@ import type { State } from '../state.js';
 import { slow } from '../timing.js';
 import { badgeText, extraHarness, harnessHas, modelLabel, useHarnesses, useModels } from './catalog.js';
 import { ComputerNote, ComputerPick, lacksHarness, useComputerChoice } from './ComputerPick.js';
+import { linkDraft, newChatDraft } from './Links.js';
 import { lastProfile, profileDefaults, profileStyle, useContextRefresh, useProfileColors, useProfilePick } from './ProfilePick.js';
 import { RESTART_COMMAND, useSlash } from './slash.js';
 import { AttachmentChip } from './timeline.js';
@@ -268,7 +269,7 @@ export function DraftComposer({ topicId, home, state }: { topicId: string; home?
   const shownAgent = agent ?? profilePick.defaults?.harness ?? harnesses?.[0]?.id;
   const harness = extraHarness(harnesses, shownAgent);
   const models = harness?.models ?? policyModels;
-  const [{ text, files: pending }, setDraft] = useDraft(`new:${topicId}`);
+  const [{ text, files: pending, links = [] }, setDraft] = useDraft(newChatDraft(topicId));
   const setText = (next: string) => setDraft((draft) => ({ ...draft, text: next }));
   const setPending = (next: (files: DraftFile[]) => DraftFile[]) => setDraft((draft) => ({ ...draft, files: next(draft.files) }));
   const [busy, setBusy] = useState(false);
@@ -301,8 +302,9 @@ export function DraftComposer({ topicId, home, state }: { topicId: string; home?
         ...profilePick.pick,
         ...(computer.picked ? { computer: computer.picked.name } : {}),
       });
-      setDraft((draft) => ({ ...draft, text: '', files: [] }));
+      setDraft((draft) => ({ ...draft, text: '', files: [], links: [] }));
       location.hash = topicHref(topicId, chat.id);
+      await linkDraft(chat.id, links);
       await client
         .sendMessage(chat.id, message || 'See the attached files.', ready.flatMap((f) => (f.path ? [f.path] : [])))
         .catch(() => updateDraft(chat.lineageId, (draft) => ({ ...draft, text: message, files: ready })));

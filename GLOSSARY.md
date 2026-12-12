@@ -96,7 +96,7 @@ A worktree hos creates for a spawned worker whose parent asked for `own_worktree
 _Avoid_: fork, clone
 
 **Notice**:
-A batched one-line alert delivered to a chat about something it must react to. Only notices that need action (a child's result, time limits, shell changes inside a lock, a chat in the topic reaching 95% of its context limit, sent once to the topic's lead) wake an idle chat; the rest open its next turn.
+A batched one-line alert delivered to a chat about something it must react to. Only notices that need action (a child's result, time limits, shell changes inside a lock, a chat in the topic reaching 95% of its context limit, sent once to the chat's live parent, else to the topic's leads; a topic with no lead gets none) wake an idle chat; the rest open its next turn.
 
 **Return contract**:
 What a spawned chat must hand back when it completes: an artifact path and a summary within a token cap.

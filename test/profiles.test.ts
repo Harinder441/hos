@@ -54,7 +54,7 @@ test("a life chat's system prompt carries life's four identity files before its 
   expect(append.indexOf('life body.')).toBeGreaterThan(at.at(-1)!);
   expect(append).toContain(join(brain.brainDir, 'profiles/life/SOUL.md'));
   expect(append).not.toContain('of engineer');
-  expect(hos.agentRuntime.started.at(-1)!.allowSkills).toEqual(['journal', 'tldr', 'handoff']);
+  expect(hos.agentRuntime.started.at(-1)!.allowSkills).toEqual(['journal', 'tldr', 'handoff', 'canvas']);
 });
 
 test('a missing identity file is a doctor row and the chat still starts with the profile’s other files', async () => {

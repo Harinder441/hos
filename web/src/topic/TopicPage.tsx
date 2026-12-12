@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useDiagrams } from '../diagrams/data.js';
+import { useDraft } from '../drafts.js';
 import { markSeen, topicRow, topicTabs, type TopicTab } from '../model/index.js';
 import { diagramHref } from '../shell/routes.js';
 import type { State } from '../state.js';
@@ -9,7 +10,7 @@ import { openCards } from './cards.js';
 import { Composer, DraftComposer, type ComposerHandle } from './Composer.js';
 import { WorkspacePicker } from './Picker.js';
 import { isWorking, Thread, threadChats } from './Thread.js';
-import { LinkChips, useLinkDrop } from './Links.js';
+import { addDraftLink, LinkChips, newChatDraft, useLinkDrop } from './Links.js';
 import { ChatTabs, diagramKey, TopicHeader, useClosedTabs } from './TopicHeader.js';
 import { RemoteLine, RemoteRefresh, useRemoteHistory } from './remote.js';
 
@@ -38,7 +39,9 @@ export function TopicPage({ topicId, chatId, draft, state, live }: { topicId: st
   const cards = openCards(state, chats);
   const plan = cards.find((card) => card.kind === 'plan')?.item;
   const asking = cards.some((card) => card.kind === 'question');
-  const drop = useLinkDrop(state, active);
+  const draftId = newChatDraft(topicId);
+  const [{ links: draftLinks = [] }] = useDraft(draftId);
+  const drop = useLinkDrop(state, active ?? draftId, active ? undefined : (to) => addDraftLink(draftId, to));
   const remote = useRemoteHistory(chats);
 
   useEffect(() => {
@@ -71,7 +74,13 @@ export function TopicPage({ topicId, chatId, draft, state, live }: { topicId: st
         tabs={<ChatTabs key={topicId} topicId={topicId} tabs={tabs} selected={selected} drafting={!active} state={state} diagrams={mine} />}
       />
       {!active ? (
-        <section className="thread" aria-label="Chat">
+        <section className="thread" aria-label="Chat" data-drop={drop.over || undefined} {...drop.props}>
+          {drop.over && (
+            <div className="link-drop" aria-hidden="true">
+              Drop to link
+            </div>
+          )}
+          <LinkChips state={state} chatId={draftId} diagrams={diagrams ?? []} error={drop.error} draft={draftLinks} />
           <p className="page-empty muted">Pick the agent, model and effort, then send the first message to start this chat.</p>
           <DraftComposer topicId={topicId} home={state.topics[topicId]?.home} state={state} />
         </section>

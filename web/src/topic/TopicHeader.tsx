@@ -9,7 +9,8 @@ import { usePanel, useShell } from '../shell/Layout.js';
 import { Menu, MoreButton, useMenu, type MenuItem } from '../shell/Menu.js';
 import { diagramHref, newChatHref, topicHref } from '../shell/routes.js';
 import { chatShells, type State } from '../state.js';
-import { DRAG_CHAT, DRAG_DIAGRAM, LinkPicker } from './Links.js';
+import { useDraft } from '../drafts.js';
+import { DRAG_CHAT, DRAG_DIAGRAM, LinkPicker, newChatDraft } from './Links.js';
 import { profileStyle, useProfileColors } from './ProfilePick.js';
 import { When } from './when.js';
 
@@ -283,6 +284,9 @@ export function ChatTabs({
   const shown = tabs.filter((tab) => !starting(tab) && (tab.sign === 'needs' || tab.chatId === selected || !closed.includes(lineage(tab.chatId))));
   const [linking, setLinking] = useState<{ kind: 'chat' | 'diagram'; chatId: string }>();
   const [tabMenu, setTabMenu] = useState<{ tab: TopicTab; x: number; y: number }>();
+  const draftId = newChatDraft(topicId);
+  const [{ links: draftLinks = [] }] = useDraft(draftId);
+  const [draftMenu, setDraftMenu] = useState<{ x: number; y: number }>();
   const shownDiagrams = diagrams.filter((diagram) => diagram.id === diagramId || !closed.includes(diagramKey(diagram.id)));
   const stored = state.topics[topicId]?.tabOrder ?? [];
   const [moved, setMoved] = useState<string[]>();
@@ -484,7 +488,15 @@ export function ChatTabs({
           );
         })}
         {drafting && (
-          <div className="ctab" aria-current="page">
+          <div
+            className="ctab"
+            data-draft-tab=""
+            aria-current="page"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setDraftMenu({ x: e.clientX, y: e.clientY });
+            }}
+          >
             <a role="tab" href={newChatHref(topicId)} aria-selected={true} tabIndex={0} title="New chat">
               <span className="ctab-title">New chat</span>
             </a>
@@ -508,7 +520,29 @@ export function ChatTabs({
           }}
         />
       )}
-      {linking && <LinkPicker kind={linking.kind} state={state} chatId={linking.chatId} onClose={() => setLinking(undefined)} />}
+      {draftMenu && (
+        <Menu
+          label="Actions for New chat"
+          items={[
+            { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: draftId }) },
+            { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: draftId }) },
+          ]}
+          at={draftMenu}
+          onClose={(refocus) => {
+            setDraftMenu(undefined);
+            if (refocus) document.querySelector<HTMLElement>('[data-draft-tab] [role="tab"]')?.focus();
+          }}
+        />
+      )}
+      {linking && (
+        <LinkPicker
+          kind={linking.kind}
+          state={state}
+          chatId={linking.chatId}
+          onClose={() => setLinking(undefined)}
+          {...(linking.chatId === draftId ? { draft: draftLinks } : {})}
+        />
+      )}
     </div>
   );
 }

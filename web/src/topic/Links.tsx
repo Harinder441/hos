@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import type { DiagramInfo } from '../../../src/api/types.js';
 import { useDiagrams } from '../diagrams/data.js';
+import { updateDraft, type Draft } from '../drafts.js';
 import { client, errorText } from '../lib.js';
 import { chatHeads } from '../model/index.js';
 import { Icon } from '../shell/icons.js';
@@ -13,11 +14,27 @@ export const DRAG_DIAGRAM = 'application/x-hos-diagram';
 
 const linkable = (e: DragEvent) => e.dataTransfer.types.includes(DRAG_CHAT) || e.dataTransfer.types.includes(DRAG_DIAGRAM);
 
-export function useLinkDrop(state: State, chatId: string | undefined) {
+type LinkTo = { chatId: string } | { diagramId: string };
+type DraftLink = NonNullable<Draft['links']>[number];
+
+export const newChatDraft = (topicId: string) => `new:${topicId}`;
+
+export function addDraftLink(draftId: string, to: LinkTo): Promise<void> {
+  const link: DraftLink = 'chatId' in to ? { kind: 'chat', target: to.chatId } : { kind: 'diagram', target: to.diagramId };
+  updateDraft(draftId, (draft) => (draft.links?.some((l) => l.target === link.target) ? draft : { ...draft, links: [...(draft.links ?? []), link] }));
+  return Promise.resolve();
+}
+
+export function linkDraft(chatId: string, links: DraftLink[]): Promise<unknown> {
+  return Promise.allSettled(links.map((l) => client.linkChat(chatId, l.kind === 'chat' ? { chatId: l.target } : { diagramId: l.target })));
+}
+
+export function useLinkDrop(state: State, chatId: string | undefined, link?: (to: LinkTo) => Promise<unknown>) {
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string>();
   if (!chatId) return { over: false, error: undefined, props: {} };
   const lineageId = state.chats[chatId]?.lineageId ?? chatId;
+  const linkTo = link ?? ((to: LinkTo) => client.linkChat(chatId, to));
   return {
     over,
     error,
@@ -39,16 +56,20 @@ export function useLinkDrop(state: State, chatId: string | undefined) {
         const diagramId = e.dataTransfer.getData(DRAG_DIAGRAM);
         if (chat === lineageId) return;
         setError(undefined);
-        client.linkChat(chatId, chat ? { chatId: chat } : { diagramId }).catch((err: unknown) => setError(errorText(err)));
+        linkTo(chat ? { chatId: chat } : { diagramId }).catch((err: unknown) => setError(errorText(err)));
       },
     },
   };
 }
 
-export function LinkChips({ state, chatId, diagrams, error }: { state: State; chatId: string; diagrams: DiagramInfo[]; error?: string }) {
+export function LinkChips({ state, chatId, diagrams, error, draft }: { state: State; chatId: string; diagrams: DiagramInfo[]; error?: string; draft?: DraftLink[] }) {
   const [failed, setFailed] = useState<string>();
   const lineageId = state.chats[chatId]?.lineageId ?? chatId;
-  const links = state.links[lineageId] ?? [];
+  const links = draft ?? state.links[lineageId] ?? [];
+  const unlink = (target: string) =>
+    draft
+      ? Promise.resolve(updateDraft(chatId, (d) => ({ ...d, links: (d.links ?? []).filter((l) => l.target !== target) })))
+      : client.unlinkChat(chatId, target);
   const shown = error ?? failed;
   if (!links.length && !shown) return null;
   const heads = chatHeads(state);
@@ -70,7 +91,7 @@ export function LinkChips({ state, chatId, diagrams, error }: { state: State; ch
                 type="button"
                 aria-label={`Unlink ${title}`}
                 title="Unlink"
-                onClick={() => client.unlinkChat(chatId, link.target).catch((e: unknown) => setFailed(errorText(e)))}
+                onClick={() => unlink(link.target).catch((e: unknown) => setFailed(errorText(e)))}
               >
                 <Icon id="i-x" />
               </button>
@@ -87,12 +108,12 @@ export function LinkChips({ state, chatId, diagrams, error }: { state: State; ch
   );
 }
 
-export function LinkPicker({ kind, state, chatId, onClose }: { kind: 'chat' | 'diagram'; state: State; chatId: string; onClose: () => void }) {
+export function LinkPicker({ kind, state, chatId, onClose, draft }: { kind: 'chat' | 'diagram'; state: State; chatId: string; onClose: () => void; draft?: DraftLink[] }) {
   const { diagrams } = useDiagrams(state.diagramSeq);
   const [query, setQuery] = useState('');
   const [error, setError] = useState<string>();
   const lineageId = state.chats[chatId]?.lineageId ?? chatId;
-  const taken = new Set((state.links[lineageId] ?? []).map((link) => link.target));
+  const taken = new Set((draft ?? state.links[lineageId] ?? []).map((link) => link.target));
   const options =
     kind === 'chat'
       ? chatHeads(state)
@@ -107,7 +128,7 @@ export function LinkPicker({ kind, state, chatId, onClose }: { kind: 'chat' | 'd
   const label = kind === 'chat' ? 'Link chat' : 'Attach diagram';
   const pick = (to: { chatId: string } | { diagramId: string }) => {
     setError(undefined);
-    client.linkChat(chatId, to).then(onClose, (e: unknown) => setError(errorText(e)));
+    (draft ? addDraftLink(chatId, to) : client.linkChat(chatId, to)).then(onClose, (e: unknown) => setError(errorText(e)));
   };
   return (
     <Wrap onClose={onClose} role="dialog" label={label} className="link-picker">
