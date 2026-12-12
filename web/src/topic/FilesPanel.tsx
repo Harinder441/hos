@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { HosEvent, PanelWorkspace, TopicFile, TopicFileKind, TopicFileList } from '../../../src/api/types.js';
+import { videoHref, type HosEvent, type PanelWorkspace, type TopicFile, type TopicFileKind, type TopicFileList } from '../../../src/api/types.js';
 import { chatLabel, client, errorText } from '../lib.js';
 import type { State } from '../state.js';
 import { Markdown } from './markdown.js';
@@ -83,6 +83,7 @@ function kindOf(path: string): TopicFileKind | 'other' {
   if (ext === 'md' || ext === 'markdown') return 'markdown';
   if (ext === 'csv') return 'csv';
   if (ext === 'html' || ext === 'htm') return 'html';
+  if (ext === 'mp4' || ext === 'm4v' || ext === 'webm' || ext === 'mov') return 'video';
   return 'other';
 }
 
@@ -274,7 +275,7 @@ function FileView(props: { topicId: string; state: State; opened: OpenedFile; co
           <button type="button" className="btn files-btn" title={opened.path} onClick={copy}>
             Copy path
           </button>
-          {props.code && file?.kind !== 'html' && (
+          {props.code && file?.kind !== 'html' && file?.kind !== 'video' && (
             <button type="button" className="btn files-btn" onClick={() => codeView(props.code!)}>
               Open in Code view
             </button>
@@ -306,6 +307,13 @@ function FileView(props: { topicId: string; state: State; opened: OpenedFile; co
           <button type="button" className="btn" onClick={openTab}>
             Open in a new tab ↗
           </button>
+        </div>
+      ) : file.kind === 'video' ? (
+        <div className="files-html">
+          <p>Videos open on their review page: pin comments at a moment, then submit them to a chat.</p>
+          <a className="btn" href={videoHref(topicId, opened.path)} target="_blank" rel="noopener">
+            Open the review page ↗
+          </a>
         </div>
       ) : file.text === null ? (
         <p className="panel-none">This file is {file.note ?? 'not shown here'}.</p>
