@@ -62,8 +62,8 @@ export function ProfileSwitchSheet({
   from,
   fromId,
   to,
-  agent,
   model,
+  profileModel,
   working,
   busy,
   onSwitch,
@@ -72,15 +72,14 @@ export function ProfileSwitchSheet({
   from: ProfileInfo | undefined;
   fromId: string;
   to: ProfileInfo;
-  agent: string;
   model: string;
+  profileModel: string | undefined;
   working: boolean;
   busy: boolean;
   onSwitch: (when: 'now' | 'after_turn') => void;
   onCancel: () => void;
 }) {
   const name = (id: string, color: string | null | undefined): ReactNode => <b style={color ? { color } : undefined}>{id}</b>;
-  const toModel = to.defaults.models[agent];
   return (
     <div className="profile-sheet" role="dialog" aria-label={`Switch this chat to ${to.id}`}>
       <h4>
@@ -102,7 +101,7 @@ export function ProfileSwitchSheet({
         <dt>Model</dt>
         <dd>
           stays {model}
-          {toModel?.model && <span className="from"> ({to.id}’s default is {toModel.model}{toModel.effort ? ` · ${toModel.effort}` : ''})</span>}
+          {profileModel && profileModel !== model && <span className="from"> ({to.id}’s default is {profileModel})</span>}
         </dd>
         <dt>Kept</dt>
         <dd>the conversation, the topic, its tasks, workspaces and locks</dd>

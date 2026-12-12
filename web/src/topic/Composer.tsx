@@ -138,6 +138,7 @@ export const Composer = forwardRef<
   const profileOptions =
     offered.length > 1 && !disabled && !chat.computer ? offered.map((p) => ({ value: p.id, label: p.id + (p.id === chat.profile ? ' · current' : ''), hint: p.description })) : null;
   const switchTarget = switchTo ? profiles?.find((p) => p.id === switchTo) : undefined;
+  const switchModel = switchTarget?.defaults.models[chat.agent];
   const switchProfile = async (when: 'now' | 'after_turn') => {
     if (!switchTo) return;
     setSwitching(true);
@@ -200,8 +201,8 @@ export const Composer = forwardRef<
             from={profiles?.find((p) => p.id === chat.profile)}
             fromId={chat.profile}
             to={switchTarget}
-            agent={chat.agent}
             model={`${modelLabel(models, chat.model)} · ${chat.effort ?? 'default'}`}
+            profileModel={switchModel?.model ? `${modelLabel(models, switchModel.model)}${switchModel.effort ? ` · ${switchModel.effort}` : ''}` : undefined}
             working={working}
             busy={switching}
             onSwitch={(when) => void switchProfile(when)}

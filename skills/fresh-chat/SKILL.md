@@ -34,7 +34,8 @@ spawn options.
      profile may start (its `can_start`; hos refuses the rest): analysis, options and specs → `product`; code, and
      only code → `engineer`; anything else → `generic`. Use the profiles that exist in the brain's `profiles/`;
    - `return_contract.artifact` = that chat's report path;
-   - `browser: true` when the brief drives Chrome (UI tests, render checks in Chrome); it needs the `claude` harness;
+   - when the brief drives Chrome (UI tests, render checks in Chrome), say so in the brief: every chat starts with
+     Browser off, and the chat asks the user to turn it on in its composer (`browser: true` is ignored);
    - `computer` from the user's words ("on the server" → that computer's name from the `computers` tool); the brief
      then names pushed branches, not local paths;
    - `agent` from the user's words: `claude`, or the id of an installed ACP or plug-in harness; `workspace` when the

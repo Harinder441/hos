@@ -113,9 +113,9 @@ surviving a restart. You need to restart hos once.
    Then add `- my-agent.mjs` to `plugins:` in `hos/policy.yaml`. Optional fields on the harness: `pool`, `slots`,
    `aliases` (old ids whose chats it should answer), `features`.
 4. **Features.** An ACP harness has Take over when it names a `terminal` command; the rest are off. Set
-   `features: { browser: true }` (or `contextRefresh`, `usageLimits`, `takeover`) only when the agent really does
-   it. When one is off, hos answers Take over with "… has no Take over", hides the browser switch and refuses
-   `browser: true` spawns, hides and refuses context refresh, and ignores its plan-limit events (so it can't slow
+   `features: { contextRefresh: true }` (or `usageLimits`, `takeover`) only when the agent really does
+   it. When one is off, hos answers Take over with "… has no Take over", hides and refuses context refresh, and
+   ignores its plan-limit events (so it can't slow
    Claude's chats).
 5. **Tool names.** Approvals classify tools by the names in `host.tools` (`Read`, `Edit`, `Bash`, `WebFetch`,
    `Agent`, `mcp__<server>__<tool>` …). If the agent uses other names, map them in the `tool` hook. A name hos

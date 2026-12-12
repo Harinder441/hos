@@ -149,4 +149,6 @@ test('a server chat can’t send to a chat outside its topic roster, and a brows
   const browsing = await spawn('browse the shop', { browser: true });
   expect(browsing.reply).toMatchObject({ isError: false, output: expect.stringMatching(/^Spawned chat/) });
   expect((await server.client.snapshot()).state.chats[browsing.childId!]!.chrome).toBe(false);
+  await expect(mac.client.setChatPick(browsing.childId!, { browser: true })).rejects.toThrow(`runs on ${SERVER}`);
+  await expect(mac.client.setChatPick(browsing.childId!, { profile: 'generic' })).rejects.toThrow(`runs on ${SERVER}`);
 }, 30_000);

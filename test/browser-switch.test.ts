@@ -11,11 +11,20 @@ const BROWSER_CALLS = [
   { tool: 'Bash', input: { command: 'HOS_ALLOW_CHROME=1 playwright-cli attach --extension=chrome --session=pw-1' }, output: 'attached' },
   { tool: 'Bash', input: { command: 'pw() { HOS_ALLOW_CHROME=1 playwright-cli -s=pw-1 "$@"; }; pw snapshot' }, output: 'snapshot' },
   { tool: 'Bash', input: { command: 'cd /tmp && npx -y @playwright/cli@latest open' }, output: 'opened' },
+  { tool: 'Bash', input: { command: 'for p in a b; do playwright-cli goto $p; done' }, output: 'looped' },
+  { tool: 'Bash', input: { command: 'if true; then playwright-cli open; fi' }, output: 'opened' },
+  { tool: 'Bash', input: { command: 'out=$(playwright-cli snapshot)' }, output: 'captured' },
+  { tool: 'Bash', input: { command: 'env FOO=1 timeout 30 nohup playwright-cli open' }, output: 'opened' },
+  { tool: 'Bash', input: { command: 'bash -c "playwright-cli open"' }, output: 'opened' },
+  { tool: 'Bash', input: { command: '~/.local/bin/playwright-cli open' }, output: 'opened' },
+  { tool: 'Bash', input: { command: 'npx chrome-devtools-mcp' }, output: 'started' },
   { tool: 'mcp__claude-in-chrome__navigate', input: { url: 'https://example.com' }, output: 'navigated' },
+  { tool: 'mcp__plugin_web_playwright__browser_click', input: {}, output: 'clicked' },
 ];
 const OTHER_CALLS = [
   { tool: 'Bash', input: { command: 'npx playwright test e2e/smoke.spec.ts' }, output: 'tests ran' },
-  { tool: 'Bash', input: { command: 'rg -n "playwright-cli" skills' }, output: 'searched' },
+  { tool: 'Bash', input: { command: 'grep -rn chromium-headless . && echo my-playwright-cli-notes' }, output: 'searched' },
+  { tool: 'Grep', input: { pattern: 'playwright-cli' }, output: 'grepped' },
   { tool: 'Read', input: { file_path: 'README.md' }, output: 'read' },
 ];
 const LATE_CALL = { afterMs: 5_000, tool: 'Bash', input: { command: 'playwright-cli -s=pw-1 click "Create offer"' }, output: 'clicked' };

@@ -333,6 +333,7 @@ test('a schedules.yaml row can name a profile; its run starts with it, and an un
 
 async function switchDaemon() {
   const brain = await brainWithProfiles();
+  await profile(brain.brainDir, 'refresher', 'description: refreshes\ncontext_refresh: true');
   const contexts: string[] = [];
   const script: AgentScript = (input, _history, turn) => {
     contexts.push(turn.context ?? '');
@@ -405,6 +406,27 @@ test('Stop and switch now restarts a mid-turn chat at once; an unknown profile o
   expect((await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'now' })).profile).toBe('engineer');
   expect(specs()).toHaveLength(2);
   expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+});
+
+test('Stop on a chat with a queued switch applies it at once; a chat refreshing its context or killed refuses a switch', async () => {
+  const { hos, chat, events, specs } = await switchDaemon();
+  await hos.client.sendMessage(chat.id, 'slow');
+  await events.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'running'));
+  await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'after_turn' });
+  expect((await hos.client.stopChat(chat.id)).profile).toBe('engineer');
+  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+  expect(events.events.filter((e) => e.type === 'chat.restarted' && e.chatId === chat.id)).toHaveLength(0);
+
+  await hos.client.setChatPick(chat.id, { profile: 'refresher' });
+  await hos.client.sendMessage(chat.id, 'slow');
+  await events.until((es) => es.filter((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'running').length === 2);
+  expect(await hos.client.refreshContext(chat.id)).toEqual({ queued: true });
+  await expect(hos.client.setChatPick(chat.id, { profile: 'life' })).rejects.toThrow(/is refreshing its context/);
+
+  const other = await hos.client.addTopicChat(chat.topicId, { profile: 'life' });
+  await hos.client.kill({ scope: 'subtree', chatId: other.id });
+  await events.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === other.id && e.state === 'killed'));
+  await expect(hos.client.setChatPick(other.id, { profile: 'engineer' })).rejects.toThrow(/is killed/);
 });
 
 test('the profile list carries what the switch preview compares: skill names, write scope, hidden tools, turn context and handoff skill', async () => {

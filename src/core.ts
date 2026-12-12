@@ -1826,7 +1826,7 @@ export class Hos {
     return {
       chatId: chat.id,
       outcome: 'ok',
-      text: `Spawned chat ${chat.id} (${chat.role}, depth ${chat.depth}): ${verdict.reason}.${wait} Use wait to block until it finishes, or send to message it.`,
+      text: `Spawned chat ${chat.id} (${chat.role}, depth ${chat.depth}): ${verdict.reason}.${wait} Use wait to block until it finishes, or send to message it.${request.browser ? ` Its Browser starts off; only ${owner()} can turn it on in its composer.` : ''}`,
     };
   }
 
@@ -3834,6 +3834,8 @@ export class Hos {
     const next = this.afterTurn.get(chatId);
     if (!next) return false;
     this.afterTurn.delete(chatId);
+    const queued = this.profileAfterTurn.get(chatId);
+    if (queued) this.dropProfileSwitch(this.requireChat(chatId), queued, 'is refreshing its context or handing off');
     this.background(chatId, next);
     return true;
   }
@@ -5092,7 +5094,7 @@ export class Hos {
     return this.requireChat(chatId);
   }
 
-  async restartChat(chatId: string): Promise<Chat> {
+  async restartChat(chatId: string, noted = true): Promise<Chat> {
     const chat = this.requireChat(chatId);
     if (this.inTerminal.has(chatId)) throw new HosError(409, `chat ${chatId} is taken over in a terminal; hand it back first`);
     if (chat.state === 'handed_off' || chat.state === 'archived') throw new HosError(409, `chat ${chatId} is ${chat.state}, so there is nothing to restart`);
@@ -5103,7 +5105,7 @@ export class Hos {
     this.retired.delete(chatId);
     this.cancelApprovals(chatId);
     await session?.then((s) => s.stop()).catch(() => {});
-    this.record({ type: 'chat.restarted', chatId });
+    if (noted) this.record({ type: 'chat.restarted', chatId });
     this.setState(chatId, 'idle');
     await this.resumeSession(this.requireChat(chatId)).catch(() => {});
     this.pump();
@@ -5113,6 +5115,8 @@ export class Hos {
   setChatBrowser(chatId: string, on: unknown): Chat {
     const chat = this.requireChat(chatId);
     if (typeof on !== 'boolean') throw new HosError(400, 'browser must be true or false');
+    const computer = this.chatComputer(chatId);
+    if (computer) throw new HosError(409, `chat ${chatId} runs on ${computer}; turn its Browser on or off there`);
     if (chat.chrome === on) return chat;
     this.record({ type: 'chat.browser', chatId, on }, () => this.store.setChatChrome(chatId, on));
     return { ...chat, chrome: on };
@@ -5124,7 +5128,8 @@ export class Hos {
     const computer = this.chatComputer(chatId);
     if (computer) throw new HosError(409, `chat ${chatId} runs on ${computer}; change its profile there`);
     if (this.inTerminal.has(chatId)) throw new HosError(409, `chat ${chatId} is taken over in a terminal; hand it back first`);
-    if (chat.state === 'handed_off' || chat.state === 'archived') throw new HosError(409, `chat ${chatId} is ${chat.state}, so its profile can’t change`);
+    const blocked = this.profileBlocked(chat);
+    if (blocked) throw new HosError(409, `chat ${chatId} ${blocked}, so its profile can’t change now`);
     this.requireProfile(to);
     if (to === chat.profile) {
       this.profileAfterTurn.delete(chatId);
@@ -5141,15 +5146,31 @@ export class Hos {
   private async switchProfile(chatId: string, to: string): Promise<Chat> {
     this.profileAfterTurn.delete(chatId);
     const chat = this.requireChat(chatId);
-    if (chat.profile === to || chat.state === 'handed_off' || chat.state === 'archived') return chat;
+    if (chat.profile === to) return chat;
+    const blocked = this.profileBlocked(chat);
+    if (blocked) return this.dropProfileSwitch(chat, to, blocked);
     this.record({ type: 'chat.profile', chatId, from: chat.profile, to }, () => this.store.setChatProfile(chatId, to));
     this.store.insertNotice(chatId, this.profileNote(chat.profile, to), this.clock.now(), false);
-    return this.restartChat(chatId);
+    return this.restartChat(chatId, false);
+  }
+
+  private profileBlocked(chat: Chat): string | undefined {
+    if (chat.state === 'handed_off' || ENDED_STATES.has(chat.state)) return `is ${chat.state}`;
+    if (this.handingOff(chat.id)) return 'is handing off';
+    if (this.refreshes.has(chat.id)) return 'is refreshing its context';
+    return undefined;
+  }
+
+  private dropProfileSwitch(chat: Chat, to: string, why: string): Chat {
+    this.profileAfterTurn.delete(chat.id);
+    this.record({ type: 'chat.error', chatId: chat.id, message: `Profile switch to ${to} dropped: the chat ${why}. Pick it again when it is idle.` });
+    return chat;
   }
 
   private profileNote(from: string, to: string): string {
     const { profile } = profileFor(this.profiles(), to);
-    const skills = profile.skills === 'all' ? 'every skill' : `${profile.skills.length} skills (${profile.skills.join(', ')})`;
+    const shown = profile.skills === 'all' ? [] : profile.skills.slice(0, 6);
+    const skills = profile.skills === 'all' ? 'every skill' : `${profile.skills.length} skills (${shown.join(', ')}${profile.skills.length > shown.length ? ', …' : ''})`;
     const start = profile.canStart === 'all' ? 'any profile' : profile.canStart.join(', ') || 'none';
     const write = profile.writeScope === 'work_dir' ? 'the topic’s work folder only' : 'anywhere hos allows';
     return `${ownerStart()} changed this chat's profile from ${from} to ${to}, and hos restarted it on the same session. The profile text in your system prompt is now ${to}'s. You can use ${skills}. You may write: ${write}. You can start: ${start}. Your model and effort are unchanged. Your conversation so far is kept; carry on from it under the new profile.`;
@@ -5618,18 +5639,17 @@ const refreshBoot = () => `[hos] Your context was refreshed. Read PROGRESS.md (p
 const SALVAGE_EVENTS = 30;
 const FILE_TOOLS: Record<string, string> = { Read: 'file_path', Write: 'file_path', Edit: 'file_path', MultiEdit: 'file_path' };
 const BROWSER_SKILL = 'playwright';
-const BROWSER_MCP = /^mcp__(claude-in-chrome|playwright)__/;
-const COMMAND_WORD = /(?:^|[;&|({\n]|\$\(|\b(?:then|do|else)\s)\s*(?:\w+=\S*\s+)*(?:(?:sudo|env|exec|command)\s+)*(?:npx\s+(?:-y\s+)?)?([\w./@-]+)/g;
+const BROWSER_MCP = /^mcp__.*(claude-in-chrome|playwright|chrome-devtools).*__/i;
+// Any mention counts, quoted or not, so bash -c, eval, loops, $(…) and full paths can't get past it.
+const BROWSER_DRIVER = /(?:^|[^\w-])(?:playwright-cli|@playwright\/cli|chrome-devtools(?:-mcp)?)(?![\w-])/;
 const browserRefused = () =>
-  `[hos] Refused: Browser is off for this chat, so it can't use Playwright in ${owner()}'s Chrome. ${ownerStart()} can turn Browser on in this chat's composer; stop and ask instead of working around it.`;
+  `[hos] Refused: Browser is off for this chat, so it can't use Playwright in ${owner()}'s Chrome. ${ownerStart()} can turn Browser on in this chat's composer; stop and ask instead of working around it. (A shell command that only mentions playwright-cli is refused too: use Grep, Read or Write for that.)`;
 
 function usesBrowser(tool: string, input: unknown): boolean {
   if (BROWSER_MCP.test(tool)) return true;
   const fields = (input ?? {}) as Record<string, unknown>;
   if (tool === 'Skill') return String(fields.skill ?? '').split(':').at(-1) === BROWSER_SKILL;
-  if (!SHELL_TOOLS.includes(tool)) return false;
-  const command = String(fields.command ?? '').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""');
-  return [...command.matchAll(COMMAND_WORD)].some(([, word]) => basename(word!).split('@')[0] === 'playwright-cli' || word!.startsWith('@playwright/cli'));
+  return SHELL_TOOLS.includes(tool) && BROWSER_DRIVER.test(String(fields.command ?? ''));
 }
 const MINUTE = 60_000;
 // The MCP client aborts a tool call around 60 s, so wait and workspace_wait cap each blocking call below that

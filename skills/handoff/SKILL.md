@@ -72,7 +72,7 @@ work folder.
    ```
 
    Inside hos (delegate mode), don't hand the user that line to paste: spawn the chat yourself with the `fresh-chat`
-   skill (hos `spawn`, `browser: true` for Chrome work) and report the chat instead, unless they asked for the text.
+   skill (hos `spawn`; for Chrome work the user turns on its Browser) and report the chat instead, unless they asked for the text.
 
 ## Writing rules
 
