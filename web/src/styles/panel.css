@@ -14,13 +14,16 @@
   display: flex;
   gap: 2px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .panel-tabs button {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
+  gap: 4px;
+  padding: 5px 6px;
   border: 0;
   border-radius: var(--r-ctl);
   background: none;
