@@ -374,6 +374,14 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     ({ page }) => reply('page_notes', page ? { page } : {}, () => ({ outcome: 'ok', text: hos.pages.notesFor(hos.chatTopic(chatId).id, page) })),
   );
   server.registerTool(
+    'file_open',
+    {
+      description: `Open a file for ${owner()} in the Files tab of the hos side panel (read-only view), for example the report you just wrote. Only files in your topic's work folder, scratch folder or workspaces open; anything else is refused.`,
+      inputSchema: { path: z.string().min(1).max(1000).describe("absolute path, or relative to the topic's work folder (or the brain)") },
+    },
+    ({ path }) => reply('file_open', { path }, () => hos.openFileForChat(chatId, path)),
+  );
+  server.registerTool(
     'lock',
     {
       description:

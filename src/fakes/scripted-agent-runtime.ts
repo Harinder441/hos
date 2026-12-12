@@ -160,6 +160,8 @@ export const echoScript: AgentScript = (input, _history, turn) => {
   if (shot) return [{ bus: 'diagram_screenshot', args: { id: shot } }, { delta: 'Took a screenshot.' }];
   const mermaid = /^mermaid (\S+) ([\s\S]+)$/.exec(input);
   if (mermaid) return [{ bus: 'diagram_import_mermaid', args: { id: mermaid[1], mermaid: mermaid[2] } }, { delta: 'Imported it.' }];
+  const opened = /^open (\S+)$/.exec(input)?.[1];
+  if (opened) return [{ bus: 'file_open', args: { path: opened } }, { delta: `Opened ${opened}.` }];
   const card = /^card (.+)$/.exec(input)?.[1];
   if (card) return [{ bus: 'update_card', args: { text: card } }, { delta: 'Card updated.' }];
   if (input === 'ask') {

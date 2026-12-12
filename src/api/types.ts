@@ -671,6 +671,7 @@ export type EventBody =
   | { type: 'chat.notify'; chatId: string; notify: boolean }
   | { type: 'topic.tabs'; topicId: string; order: string[] }
   | { type: 'chat.links'; lineageId: string; links: ChatLink[]; chatId?: string; note?: string }
+  | { type: 'file.open'; topicId: string; chatId: string; path: string }
   ;
 
 export interface Lock {
@@ -1131,6 +1132,25 @@ export interface PanelWorkspace {
   touched: PanelTouchedFile[];
   actions: PanelAction[];
   errors: string[];
+}
+
+export type TopicFileKind = 'markdown' | 'csv' | 'html' | 'text';
+
+export interface TopicFileList {
+  workDir: string | null;
+  root: string | null;
+  files: Array<{ path: string; size: number; mtime: number; kind: TopicFileKind }>;
+  more: boolean;
+}
+
+export interface TopicFile {
+  path: string;
+  name: string;
+  kind: TopicFileKind;
+  size: number;
+  mtime: number;
+  text: string | null;
+  note: string | null;
 }
 export interface InboxItem {
   resolution?: string;

@@ -66,7 +66,7 @@ import type {
   Worktree,
   PanelWorkspace,
 } from './types.js';
-import type { SetupLog, TopicHistoryFact } from './types.js';
+import type { SetupLog, TopicFile, TopicFileList, TopicHistoryFact } from './types.js';
 import type { Snapshot, TimelineItem } from './state.js';
 
 export class HosApiError extends Error {
@@ -736,6 +736,12 @@ export class HosClient {
   }
   topicPanel(topicId: string): Promise<PanelWorkspace[]> {
     return this.request('GET', `/api/topics/${encodeURIComponent(topicId)}/panel`);
+  }
+  topicFiles(topicId: string): Promise<TopicFileList> {
+    return this.request('GET', `/api/topics/${encodeURIComponent(topicId)}/files`);
+  }
+  topicFile(topicId: string, path: string): Promise<TopicFile> {
+    return this.post(`/api/topics/${encodeURIComponent(topicId)}/file`, { path });
   }
 
   pushWorkspace(workspaceId: string): Promise<DiffActionResult> {

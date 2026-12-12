@@ -622,6 +622,8 @@ export function createHttpServer(
         hos.removePickerWorktree(decodeURIComponent(itemId!), text(body, 'choice'), body.force === true, origin(body, identity)),
     ],
     ['GET', /^\/api\/topics\/([^/]+)\/panel$/, (_, [topicId]) => hos.topicPanel(decodeURIComponent(topicId!))],
+    ['GET', /^\/api\/topics\/([^/]+)\/files$/, (_, [topicId]) => hos.topicFiles(decodeURIComponent(topicId!))],
+    ['POST', /^\/api\/topics\/([^/]+)\/file$/, (body, [topicId]) => hos.topicFile(decodeURIComponent(topicId!), text(body, 'path'))],
     ['POST', /^\/api\/workspaces\/([^/]+)\/push$/, (_, [workspaceId]) => hos.pushWorkspace(decodeURIComponent(workspaceId!))],
     ['POST', /^\/api\/workspaces\/([^/]+)\/pull$/, (_, [workspaceId]) => hos.pullWorkspace(decodeURIComponent(workspaceId!))],
     ['POST', /^\/api\/workspaces\/([^/]+)\/fetch$/, (_, [workspaceId]) => hos.fetchWorkspace(decodeURIComponent(workspaceId!))],

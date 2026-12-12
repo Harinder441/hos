@@ -83,10 +83,13 @@ import type {
   ScheduleList,
   ScheduleRun,
   ScheduleView,
+  TopicFile,
+  TopicFileList,
 } from './api/types.js';
 import { EFFORTS, noticeHeader, ROLES, TOPIC_STATES, topicUnseen } from './api/types.js';
 import { appendHistory, historyBlock, historyPath, historyPaths, relayEntry, replaceSections, type HistoryEntry, type LoggedEntry } from './history.js';
 import { searchWork } from './artifacts.js';
+import { insideTopic, listWorkFolder, readTopicFile, type TopicRoots } from './topic-files.js';
 import {
   applyProgress,
   META_DIR,
@@ -4961,6 +4964,42 @@ export class Hos {
   async topicPanel(topicId: string): Promise<PanelWorkspace[]> {
     await this.lifecycle.syncTopic(this.requireTopic(topicId));
     return this.changes.panel(this.requireTopic(topicId));
+  }
+
+  private topicRoots(topic: Topic): TopicRoots {
+    const { brainDir } = this.options;
+    return {
+      work: this.workDirAbs(topic),
+      scratch: brainDir ? join(brainDir, '.context', 'topics', topic.statusTopic) : null,
+      workspaces: topic.workspaceIds.flatMap((id) => {
+        const workspace = this.store.getWorkspace(id);
+        return workspace && workspace.archivedAt === null ? [workspace.path] : [];
+      }),
+    };
+  }
+
+  async topicFiles(topicId: string): Promise<TopicFileList> {
+    const topic = this.requireTopic(topicId);
+    return listWorkFolder(this.workDirAbs(topic), this.store.getTopic(topic.id)?.workDir ?? topic.workDir);
+  }
+
+  async topicFile(topicId: string, path: string): Promise<TopicFile> {
+    const topic = this.requireTopic(topicId);
+    const file = isAbsolute(path) ? await insideTopic(path, this.topicRoots(topic)) : null;
+    if (!file) throw new HosError(404, `${path} is not a file in this topic's work folder, scratch folder or workspaces`);
+    return readTopicFile(file);
+  }
+
+  async openFileForChat(chatId: string, path: string): Promise<BusReply> {
+    const topic = this.chatTopic(chatId);
+    const roots = this.topicRoots(topic);
+    const { brainDir } = this.options;
+    const tries = isAbsolute(path) ? [path] : [...(roots.work ? [join(roots.work, path)] : []), ...(brainDir ? [join(brainDir, path)] : [])];
+    let file: string | null = null;
+    for (const candidate of tries) if ((file = await insideTopic(candidate, roots))) break;
+    if (!file) return { outcome: 'refused', text: `Refused: ${path} is not a file in this topic's work folder, scratch folder or workspaces.` };
+    this.record({ type: 'file.open', topicId: topic.id, chatId, path: file });
+    return { outcome: 'ok', text: `Opened ${file} in the Files tab of ${owner()}'s side panel.` };
   }
 
   async pushWorkspace(workspaceId: string): Promise<DiffActionResult> {
