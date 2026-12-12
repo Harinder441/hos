@@ -4986,8 +4986,11 @@ export class Hos {
   async topicFile(topicId: string, path: string): Promise<TopicFile> {
     const topic = this.requireTopic(topicId);
     const file = isAbsolute(path) ? await insideTopic(path, this.topicRoots(topic)) : null;
-    if (!file) throw new HosError(404, `${path} is not a file in this topic's work folder, scratch folder or workspaces`);
-    return readTopicFile(file);
+    const missing = () => new HosError(404, `${path} is not a file in this topic's work folder, scratch folder or workspaces`);
+    if (!file) throw missing();
+    return readTopicFile(file).catch(() => {
+      throw missing();
+    });
   }
 
   async openFileForChat(chatId: string, path: string): Promise<BusReply> {

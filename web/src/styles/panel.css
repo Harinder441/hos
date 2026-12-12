@@ -976,13 +976,23 @@
 }
 
 .files-type {
+  min-width: 34px;
   padding: 0 4px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-tag);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 15px;
+  text-align: center;
   color: var(--muted);
+}
+
+.files-gone {
+  color: var(--faint);
+}
+
+.files-gone .path {
+  text-decoration: line-through;
 }
 
 .files-meta {

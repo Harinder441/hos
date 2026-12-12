@@ -22,6 +22,7 @@ interface Row {
   kind: TopicFileKind | 'other';
   meta: string;
   code?: { root: string; file: string };
+  deleted?: boolean;
 }
 
 export function onFileOpenEvent(event: HosEvent): void {
@@ -39,19 +40,28 @@ export function useFileOpened(topicId: string, listener: (opened: OpenedFile) =>
   });
 }
 
-export function useTopicFiles(topicId: string, reload: number): TopicFileList | undefined {
+export function useTopicFiles(topicId: string, reload: number, shown: boolean): { list: TopicFileList | undefined; error: string | undefined } {
   const [list, setList] = useState<TopicFileList>();
+  const [error, setError] = useState<string>();
   useEffect(() => {
     let live = true;
-    const load = () => client.topicFiles(topicId).then((next) => live && setList(next), () => {});
+    const load = () =>
+      client.topicFiles(topicId).then(
+        (next) => {
+          if (!live) return;
+          setList(next);
+          setError(undefined);
+        },
+        (e) => live && setError(errorText(e)),
+      );
     void load();
-    const timer = setInterval(() => document.visibilityState === 'visible' && void load(), LIST_POLL_MS);
+    const timer = shown ? setInterval(() => document.visibilityState === 'visible' && void load(), LIST_POLL_MS) : undefined;
     return () => {
       live = false;
       clearInterval(timer);
     };
-  }, [topicId, reload]);
-  return list;
+  }, [topicId, reload, shown]);
+  return { list, error };
 }
 
 export function changedRows(workspaces: PanelWorkspace[]): Row[] {
@@ -63,6 +73,7 @@ export function changedRows(workspaces: PanelWorkspace[]): Row[] {
       kind: kindOf(file.path),
       meta: file.status === 'deleted' ? 'deleted' : `+${file.additions} −${file.deletions}`,
       code: { root: ws.path, file: file.path },
+      deleted: file.status === 'deleted',
     })),
   );
 }
@@ -94,6 +105,7 @@ export function FilesPanel(props: {
   topicId: string;
   state: State;
   list: TopicFileList | undefined;
+  error: string | undefined;
   workspaces: PanelWorkspace[];
   opened: OpenedFile | null;
   onOpen: (opened: OpenedFile | null) => void;
@@ -119,15 +131,28 @@ export function FilesPanel(props: {
   const match = (row: Row) => !q || row.label.toLowerCase().includes(q);
   const shownWork = workRows.filter(match);
   const shownWs = wsRows.filter(match);
-  const rowButton = (row: Row) => (
-    <li key={row.key}>
-      <button type="button" className="panel-file files-row" aria-label={`Open ${row.label}`} onClick={() => onOpen({ path: row.path, by: null, at: Date.now() })}>
+  const rowButton = (row: Row) => {
+    const cells = (
+      <>
         <span className="files-type">{badge(row)}</span>
         <span className="path">{row.label}</span>
         <span className="files-meta">{row.meta}</span>
-      </button>
-    </li>
-  );
+      </>
+    );
+    return (
+      <li key={row.key}>
+        {row.deleted ? (
+          <div className="panel-file files-row files-gone" title="Deleted in this workspace">
+            {cells}
+          </div>
+        ) : (
+          <button type="button" className="panel-file files-row" aria-label={`Open ${row.label}`} onClick={() => onOpen({ path: row.path, by: null, at: Date.now() })}>
+            {cells}
+          </button>
+        )}
+      </li>
+    );
+  };
   return (
     <div className="panel-body files">
       <div className="files-filter">
@@ -137,9 +162,13 @@ export function FilesPanel(props: {
         <span>Work folder{list?.workDir ? ` · ${list.workDir}/` : ''}</span>
       </div>
       {!list ? (
-        <p className="panel-none" role="status">
-          Loading…
-        </p>
+        props.error ? (
+          <p className="panel-error error">{props.error}</p>
+        ) : (
+          <p className="panel-none" role="status">
+            Loading…
+          </p>
+        )
       ) : !list.root ? (
         <p className="panel-none">This topic has no work folder.</p>
       ) : shownWork.length ? (
@@ -328,7 +357,8 @@ function CsvTable({ text }: { text: string }) {
   );
 }
 
-export function parseCsv(text: string): string[][] {
+export function parseCsv(raw: string): string[][] {
+  const text = raw.replace(/^﻿/, '');
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';

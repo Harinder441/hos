@@ -20,7 +20,7 @@ export function fileKind(path: string): TopicFileKind {
 
 export async function insideTopic(path: string, roots: TopicRoots): Promise<string | null> {
   const file = await realpath(resolve(path)).catch(() => null);
-  if (!file || !(await stat(file)).isFile()) return null;
+  if (!file || !(await stat(file).catch(() => null))?.isFile()) return null;
   for (const root of [roots.work, roots.scratch, ...roots.workspaces]) {
     if (!root) continue;
     const real = await realpath(root).catch(() => null);

@@ -198,6 +198,7 @@ test('the Files tab lists the work folder and changed files, reads one in place,
   writeFileSync(join(work, 'review', 'REPORT.md'), '# Question on the order cap\n\nRecommendation: 3,000.\n');
   writeFileSync(join(work, 'sizes.csv'), 'orders,shops\n"< 2,000",812\n');
   writeFileSync(join(worktree.path, 'cap.ts'), 'export const ORDER_CAP = 25_000;\n');
+  rmSync(join(worktree.path, 'README.md'));
   await signIn(page);
   await page.goto(topicHash(topic.id));
 
@@ -212,6 +213,8 @@ test('the Files tab lists the work folder and changed files, reads one in place,
   await expect(workList.getByRole('button', { name: 'Open review/REPORT.md' })).toBeVisible();
   await expect(workList.getByRole('button', { name: 'Open PLAN.md' })).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Changed workspace files' }).getByRole('button', { name: /cap\.ts$/ })).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByRole('list', { name: 'Changed workspace files' }).getByTitle('Deleted in this workspace')).toContainText('README.md');
+  await expect(panel.getByRole('button', { name: /README\.md$/ })).toHaveCount(0);
 
   await panel.getByLabel('Filter files').fill('sizes');
   await expect(workList.getByRole('button')).toHaveCount(1);

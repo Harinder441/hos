@@ -73,6 +73,25 @@ test('file_open refuses paths outside the topic: traversal, absolute paths elsew
   expect(stream.events.some((e) => e.type === 'file.open')).toBe(false);
 });
 
+test("a chat cannot open another topic's work folder or workspace files", async () => {
+  const { hos, chat, brainDir } = await world();
+  const otherRepo = await tempGitRepo('main', await tempDir('hos-other-'));
+  const otherProject = await hos.client.createProject(otherRepo);
+  const other = await newTopic(hos.client, otherProject.id, 'billing');
+  const otherWork = join(brainDir, other.workDir!);
+  await mkdir(otherWork, { recursive: true });
+  await writeFile(join(otherWork, 'PLAN.md'), '# other topic\n');
+  await writeFile(join(otherRepo, 'billing.ts'), 'export const b = 1;\n');
+  const stream = collect(hos.client);
+  for (const path of [join(otherWork, 'PLAN.md'), `${other.workDir}/PLAN.md`, join(otherRepo, 'billing.ts')]) {
+    const reply = await bus(hos, chat.id, 'file_open', { path });
+    expect(reply.isError, path).toBe(true);
+    expect(reply.output, path).toContain('is not a file in this topic');
+  }
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(stream.events.some((e) => e.type === 'file.open')).toBe(false);
+});
+
 test('the Files list shows the work folder newest first, and a read returns the text only for files inside the topic', async () => {
   const { hos, topic, work, outside, repo } = await world();
   const list = await hos.client.topicFiles(topic.id);

@@ -24,7 +24,7 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const [adding, setAdding] = useState(false);
   const [opened, setOpened] = useState<OpenedFile | null>(null);
   const [filesReload, setFilesReload] = useState(0);
-  const files = useTopicFiles(topicId, filesReload);
+  const { list: files, error: filesError } = useTopicFiles(topicId, filesReload, panel.open && view === 'files');
   useFileOpened(topicId, (next) => {
     setOpened(next);
     setView('files');
@@ -162,7 +162,7 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
       ) : shownView === 'tasks' ? (
         <TasksPanel topicId={topicId} tasks={tasks} adding={adding} onAdded={() => setAdding(false)} />
       ) : shownView === 'files' ? (
-        <FilesPanel topicId={topicId} state={state} list={files} workspaces={workspaces ?? []} opened={opened} onOpen={setOpened} />
+        <FilesPanel topicId={topicId} state={state} list={files} error={filesError} workspaces={workspaces ?? []} opened={opened} onOpen={setOpened} />
       ) : (
         <>
           <div className="panel-body">
