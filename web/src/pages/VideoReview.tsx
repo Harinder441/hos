@@ -16,6 +16,7 @@ export function VideoReview() {
   const query = new URLSearchParams(location.hash.slice(VIDEO_HASH.length).replace(/^\?/, ''));
   const topicId = query.get('topic') ?? '';
   const path = query.get('path') ?? '';
+  const chat = query.get('chat') ?? undefined;
   const [review, setReview] = useState<Review>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -28,16 +29,18 @@ export function VideoReview() {
   const [sent, setSent] = useState<{ chatId: string; spawned: boolean }>();
   const video = useRef<HTMLVideoElement>(null);
   const probing = useRef(false);
+  const resume = useRef<number | null>(null);
+  const retried = useRef(false);
 
   useEffect(() => {
-    client.topicVideo(topicId, path).then(
+    client.topicVideo(topicId, path, chat).then(
       (r) => {
         document.title = `${r.page.name} · hos`;
         setReview(r);
       },
       (e: unknown) => setError(errorText(e)),
     );
-  }, [topicId, path]);
+  }, [topicId, path, chat]);
 
   const act = async (fn: () => Promise<void>) => {
     setError(undefined);
@@ -87,21 +90,22 @@ export function VideoReview() {
     setAdding(v?.currentTime ?? 0);
     setText('');
   };
+  const showPage = (next: Review['page']) => setReview((cur) => cur && { ...cur, page: next });
   const pin = () =>
+    !busy &&
     adding !== null &&
     text.trim() &&
     act(async () => {
-      const at = Math.round(adding * 10) / 10;
-      const next = await client.addPageNote(page.id, { kind: 'comment', text: text.trim(), anchor: { quote: videoTime(at), prefix: '', suffix: '', at } });
-      setReview({ ...review, page: next });
+      const at = Math.round(adding * 1000) / 1000;
+      showPage(await client.addPageNote(page.id, { kind: 'comment', text: text.trim(), anchor: { quote: videoTime(at), prefix: '', suffix: '', at } }));
       setAdding(null);
       setText('');
     });
-  const remove = (ref: string) => act(async () => setReview({ ...review, page: await client.deletePageNote(page.id, ref) }));
+  const remove = (ref: string) => act(async () => showPage(await client.deletePageNote(page.id, ref)));
   const send = () =>
     act(async () => {
       const r = await client.sendPage(page.id, fresh);
-      setReview({ ...review, page: r.page });
+      showPage(r.page);
       setSent({ chatId: r.chatId, spawned: r.spawned });
       setFresh(false);
       setSubmitting(false);
@@ -109,9 +113,27 @@ export function VideoReview() {
   const onMeta = () => {
     const v = video.current;
     if (!v) return;
+    if (resume.current !== null) {
+      v.currentTime = resume.current;
+      resume.current = null;
+    }
     if (Number.isFinite(v.duration)) return setLength(v.duration);
     probing.current = true;
     v.currentTime = 1e9;
+    setTimeout(() => {
+      if (!probing.current) return;
+      probing.current = false;
+      v.currentTime = 0;
+    }, 3000);
+  };
+  const onFail = () => {
+    if (retried.current) return setError('The video could not play here. Reload the page to try again.');
+    retried.current = true;
+    resume.current = video.current?.currentTime ?? now;
+    client.topicVideo(topicId, path, chat).then(
+      (r) => setReview((cur) => cur && { ...cur, url: r.url }),
+      (e: unknown) => setError(errorText(e)),
+    );
   };
   const onDuration = () => {
     const v = video.current;
@@ -144,7 +166,7 @@ export function VideoReview() {
         {review.versions.length > 1 && (
           <span className="vr-vers" role="group" aria-label="Versions">
             {review.versions.map((v) => (
-              <a key={v.path} className={`vr-ver${v.label === review.version ? ' vr-on' : ''}`} href={videoHref(topicId, v.path)} aria-current={v.label === review.version ? 'page' : undefined}>
+              <a key={v.path} className={`vr-ver${v.label === review.version ? ' vr-on' : ''}`} href={videoHref(topicId, v.path, chat)} aria-current={v.label === review.version ? 'page' : undefined}>
                 {v.label}
               </a>
             ))}
@@ -167,6 +189,8 @@ export function VideoReview() {
             playsInline
             preload="metadata"
             onLoadedMetadata={onMeta}
+            onLoadedData={() => (retried.current = false)}
+            onError={onFail}
             onDurationChange={onDuration}
             onTimeUpdate={(e) => !probing.current && setNow(e.currentTarget.currentTime)}
             onSeeking={(e) => !probing.current && setNow(e.currentTarget.currentTime)}
@@ -230,7 +254,7 @@ export function VideoReview() {
                 </button>
                 {n.ref} · {n.sentAt === null ? 'not sent' : `sent ${stamp(n.sentAt)}`}
                 {n.sentAt === null && (
-                  <button type="button" className="pv-link" onClick={() => remove(n.ref)}>
+                  <button type="button" className="pv-link" disabled={busy} onClick={() => remove(n.ref)}>
                     delete
                   </button>
                 )}

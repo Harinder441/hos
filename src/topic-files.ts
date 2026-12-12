@@ -29,23 +29,23 @@ export function fileKind(path: string): TopicFileKind {
   return KINDS[extname(path).toLowerCase()] ?? 'text';
 }
 
-function versionOf(file: string): { stem: string; n: number } | null {
-  const match = VERSIONED.exec(basename(file, extname(file)));
-  return match ? { stem: match[1]!, n: Number(match[2]) } : null;
+function versionOf(file: string): { stem: string; n: number } {
+  const name = basename(file, extname(file));
+  const match = VERSIONED.exec(name);
+  return match ? { stem: match[1]!, n: Number(match[2]) } : { stem: name, n: 1 };
 }
 
 export function videoVersion(file: string): string {
-  return `v${versionOf(file)?.n ?? 1}`;
+  return `v${versionOf(file).n}`;
 }
 
 export async function videoVersions(file: string, roots: TopicRoots): Promise<Array<{ label: string; path: string }>> {
   const own = versionOf(file);
-  if (!own) return [{ label: videoVersion(file), path: file }];
   const names = await readdir(dirname(file)).catch(() => [] as string[]);
   const found: Array<{ n: number; path: string }> = [];
   for (const name of names) {
     const other = versionOf(name);
-    if (fileKind(name) !== 'video' || other?.stem !== own.stem) continue;
+    if (fileKind(name) !== 'video' || other.stem !== own.stem) continue;
     const path = await insideTopic(join(dirname(file), name), roots);
     if (path) found.push({ n: other.n, path });
   }

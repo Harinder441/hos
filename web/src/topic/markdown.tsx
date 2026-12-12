@@ -79,7 +79,7 @@ function FileLink({ path, children }: { path: string; children: ReactNode }) {
         </button>
       )}
       {video && (
-        <a className="md-open-tab" href={videoHref(files.topic!, video)} target="_blank" rel="noopener" aria-label={`Open ${video} on its review page`} title="Open the review page">
+        <a className="md-open-tab" href={videoHref(files.topic!, video, files.chat)} target="_blank" rel="noopener" aria-label={`Open ${video} on its review page`} title="Open the review page">
           <Icon id="i-external" />
         </a>
       )}

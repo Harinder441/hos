@@ -882,8 +882,8 @@ export function codePrHref(pr: string, topic: string): string {
 
 export const VIDEO_HASH = '#/video';
 
-export function videoHref(topic: string, path: string): string {
-  return `/${VIDEO_HASH}?topic=${encodeURIComponent(topic)}&path=${encodeURIComponent(path)}`;
+export function videoHref(topic: string, path: string, chat?: string): string {
+  return `/${VIDEO_HASH}?topic=${encodeURIComponent(topic)}&path=${encodeURIComponent(path)}${chat ? `&chat=${encodeURIComponent(chat)}` : ''}`;
 }
 
 export function videoTime(seconds: number): string {

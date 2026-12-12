@@ -1,5 +1,6 @@
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { hostname } from 'node:os';
@@ -1014,7 +1015,7 @@ function serviceRoutes(services: Services, hos: Hos): Array<[string, RegExp, Han
       async (body, [topicId]) => {
         const id = decodeURIComponent(topicId!);
         const { file, versions } = await hos.topicVideo(id, text(body, 'path'));
-        const page = hos.pages.openVideo(file, id, versions.map((v) => v.path));
+        const page = hos.pages.openVideo(file, id, versions.map((v) => v.path), optionalText(body, 'chat'));
         return { url: services.files.openVideo(file), version: videoVersion(file), versions, page: hos.pages.view(page.id) };
       },
     ],
@@ -1369,18 +1370,20 @@ function sendRaw(res: ServerResponse, body: RawBody): void {
 }
 
 async function serveVideo(file: string, type: string, range: string | undefined, res: ServerResponse): Promise<void> {
-  const size = (await stat(file)).size;
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) return void res.writeHead(404).end();
+  const size = info.size;
   const head = { 'content-type': type, 'accept-ranges': 'bytes', 'content-security-policy': 'sandbox', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
   const asked = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
   if (!asked || (!asked[1] && !asked[2])) {
     res.writeHead(200, { ...head, 'content-length': size });
-    return void createReadStream(file).pipe(res);
+    return pipeline(createReadStream(file), res).catch(() => undefined);
   }
   const start = asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2]));
   const end = asked[1] && asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
   if (start > end || start >= size) return void res.writeHead(416, { ...head, 'content-range': `bytes */${size}` }).end();
   res.writeHead(206, { ...head, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': end - start + 1 });
-  createReadStream(file, { start, end }).pipe(res);
+  return pipeline(createReadStream(file, { start, end }), res).catch(() => undefined);
 }
 
 async function serveShared(files: HtmlFiles, token: string, rest: string, res: ServerResponse, range?: string): Promise<void> {

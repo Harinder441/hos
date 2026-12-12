@@ -755,8 +755,8 @@ export class HosClient {
   topicFile(topicId: string, path: string): Promise<TopicFile> {
     return this.post(`/api/topics/${encodeURIComponent(topicId)}/file`, { path });
   }
-  topicVideo(topicId: string, path: string): Promise<VideoReview> {
-    return this.post(`/api/topics/${encodeURIComponent(topicId)}/video`, { path });
+  topicVideo(topicId: string, path: string, chat?: string): Promise<VideoReview> {
+    return this.post(`/api/topics/${encodeURIComponent(topicId)}/video`, { path, ...(chat ? { chat } : {}) });
   }
 
   pushWorkspace(workspaceId: string): Promise<DiffActionResult> {

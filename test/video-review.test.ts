@@ -1,4 +1,5 @@
-import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { videoTime } from '../src/api/types.js';
@@ -22,7 +23,7 @@ async function world() {
   const topic = await newTopic(hos.client, project.id, 'Videos');
   const work = join(brainDir, topic.workDir!);
   await mkdir(join(work, 'video'), { recursive: true });
-  for (const name of ['demo-v1.mp4', 'demo-v2.mp4', 'demo-v10.webm', 'other-v1.mp4', 'clip.webm']) await writeFile(join(work, 'video', name), BYTES);
+  for (const name of ['demo-v1.mp4', 'demo-v2.mp4', 'demo-v10.webm', 'other-v1.mp4', 'clip.webm', 'base.mp4', 'base-v2.mov']) await writeFile(join(work, 'video', name), BYTES);
   await writeFile(join(work, 'video', 'notes.md'), '# notes\n');
   const outside = await tempDir('hos-outside-');
   await writeFile(join(outside, 'secret.mp4'), BYTES);
@@ -69,6 +70,30 @@ test('a topic video opens with its versions and plays through a one-file grant w
   const token = review.url.split('/')[2]!;
   for (const other of ['demo-v1.mp4', 'notes.md', '..%2Fvideo%2Fdemo-v1.mp4', '..%2F..%2F..%2FCLAUDE.md']) expect((await get(`/files/${token}/${other}`)).status).toBe(404);
   expect((await fetch(`${hos.daemon.url}${review.url}`)).status).toBe(401);
+
+  const base = await hos.client.topicVideo(topic.id, join(work, 'video', 'base.mp4'));
+  expect(base).toMatchObject({ version: 'v1', versions: [{ label: 'v1', path: join(work, 'video', 'base.mp4') }, { label: 'v2', path: join(work, 'video', 'base-v2.mov') }] });
+
+  await hos.clock.advance(61 * 60_000);
+  expect((await get(review.url)).status).toBe(404);
+  const again = await hos.client.topicVideo(topic.id, join(work, 'video', 'demo-v2.mp4'));
+  expect(again.page.id).toBe(review.page.id);
+  expect((await get(again.url, { range: 'bytes=0-9' })).status).toBe(206);
+});
+
+test.runIf(existsSync('/proc/self/fd'))('a ranged video request the browser drops closes its file', async () => {
+  const { hos, topic, work, get } = await world();
+  await writeFile(join(work, 'video', 'big-v1.webm'), Buffer.alloc(16 * 1024 * 1024));
+  const { url } = await hos.client.topicVideo(topic.id, join(work, 'video', 'big-v1.webm'));
+  const open = async () => (await readdir('/proc/self/fd')).length;
+  const before = await open();
+  for (let i = 0; i < 20; i++) {
+    const res = await get(url, { range: 'bytes=0-' });
+    const reader = res.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+  }
+  await expect.poll(open, { timeout: 5_000 }).toBeLessThan(before + 10);
 });
 
 test('only video files inside the topic open: no traversal, no symlink out, no other topic, no other kind', async () => {
@@ -98,7 +123,9 @@ test('only video files inside the topic open: no traversal, no symlink out, no o
 test('Submit sends the time-pinned comments as one message with the video path and version; later Submits and the next version reach the same chat', async () => {
   const { hos, topic, work } = await world();
   const stream = collect(hos.client);
-  const v1 = (await hos.client.topicVideo(topic.id, join(work, 'video', 'demo-v1.mp4'))).page;
+  const opener = await hos.client.createChat(topic.id);
+  const v1 = (await hos.client.topicVideo(topic.id, join(work, 'video', 'demo-v1.mp4'), opener.id)).page;
+  expect(v1.chat?.id).toBe(opener.id);
   await expect(hos.client.addPageNote(v1.id, { kind: 'comment', text: 'bad', anchor: { quote: '0:01.0', prefix: '', suffix: '', at: -1 } })).rejects.toThrow(/note/);
   await hos.client.addPageNote(v1.id, { kind: 'comment', text: 'Typing is too fast here.', anchor: { quote: '0:13.4', prefix: '', suffix: '', at: 13.4 } });
   await hos.client.addPageNote(v1.id, { kind: 'comment', text: 'Open on the app home first.', anchor: { quote: '0:02.0', prefix: '', suffix: '', at: 2 } });
@@ -108,7 +135,7 @@ test('Submit sends the time-pinned comments as one message with the video path a
   expect(first.spawned).toBe(true);
   expect(first.text).toBe(preview);
   expect(first.text.split('\n')).toEqual([
-    `[hos] The user sent comments on the video ${topic.workDir}/video/demo-v1.mp4 (version v1 · topic Videos · send #1):`,
+    `[hos] The user sent comments on the video ${topic.workDir}/video/demo-v1.mp4 (version v1 · topic Videos · opened from chat ${opener.id.slice(0, 8)} · send #1):`,
     "Comments at a time in the video (the user's words):",
     '- N2 at 0:02.0: Open on the app home first.',
     '- N1 at 0:13.4: Typing is too fast here.',
@@ -130,5 +157,5 @@ test('Submit sends the time-pinned comments as one message with the video path a
   const next = await hos.client.sendPage(v2.page.id);
   expect(next).toMatchObject({ spawned: false, chatId: first.chatId });
   expect(next.text).toContain(`video ${topic.workDir}/video/demo-v2.mp4 (version v2 · topic Videos · send #1)`);
-  expect(stream.events.filter((e) => e.type === 'chat.created' && e.chat.topicId === topic.id).length).toBe(1);
+  expect(stream.events.filter((e) => e.type === 'chat.created' && e.chat.topicId === topic.id).length).toBe(2);
 });

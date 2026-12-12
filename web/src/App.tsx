@@ -34,7 +34,7 @@ export function App() {
   const [hash] = useHash();
   return (
     <Gate>
-      {hash.startsWith(CODE_PR_HASH) ? <CodePr /> : hash.startsWith(VIEW_HASH) ? <PageView key={hash} /> : hash.startsWith(VIDEO_HASH) ? <VideoReview key={hash} /> : <Hos />}
+      {hash.startsWith(CODE_PR_HASH) ? <CodePr /> : hash.startsWith(VIEW_HASH) ? <PageView key={hash} /> : hash === VIDEO_HASH || hash.startsWith(`${VIDEO_HASH}?`) ?<VideoReview key={hash} /> : <Hos />}
     </Gate>
   );
 }

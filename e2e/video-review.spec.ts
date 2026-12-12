@@ -57,7 +57,7 @@ test('a topic video opens from the Files tab on its review page: pin comments at
   copyFileSync(v1, join(work, 'video', 'demo-v2.webm'));
   await client.sendMessage(chat.id, `review \`${v1}\``);
   await page.goto(topicHash(topic.id, chat.id));
-  await expect(page.getByRole('link', { name: `Open ${v1} on its review page` }).last()).toHaveAttribute('href', videoHref(topic.id, v1), { timeout: 30_000 });
+  await expect(page.getByRole('link', { name: `Open ${v1} on its review page` }).last()).toHaveAttribute('href', videoHref(topic.id, v1, chat.id), { timeout: 30_000 });
 
   const panel = page.getByRole('complementary', { name: 'Workspaces panel' });
   const toggle = page.getByRole('button', { name: 'Toggle the workspaces panel' });
@@ -67,12 +67,16 @@ test('a topic video opens from the Files tab on its review page: pin comments at
   await panel.getByRole('list', { name: 'Work folder files' }).getByRole('button', { name: 'Open video/demo-v1.webm' }).click();
   const link = panel.getByRole('link', { name: 'Open the review page ↗' });
   await expect(link).toHaveAttribute('href', videoHref(topic.id, v1));
+  let expired = 0;
+  await page.route('**/files/**', (route) => (expired++ ? route.continue() : route.fulfill({ status: 404 })));
   await page.goto(videoHref(topic.id, v1));
 
   await expect(page.getByRole('group', { name: 'Versions' }).getByRole('link', { name: 'v1' })).toHaveAttribute('aria-current', 'page');
   const time = page.getByRole('status', { name: 'Time' });
   await expect(time).not.toHaveText(/\/ 0:00\.0$/, { timeout: 15_000 });
   await expect(time).toHaveText(/^0:00\.0 \//);
+  expect(expired).toBeGreaterThan(1);
+  await expect(page.getByRole('alert')).toBeHidden();
   await page.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 1.5));
   await expect(time).toHaveText(/^0:01\.5 \//);
   await page.getByRole('button', { name: '+ Comment here' }).click();

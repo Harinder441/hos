@@ -80,8 +80,8 @@ export class Pages {
     return page;
   }
 
-  openVideo(file: string, topicId: string, versions: string[]): Page {
-    const page = this.open(file, { topic: topicId });
+  openVideo(file: string, topicId: string, versions: string[], chat?: string): Page {
+    const page = this.open(file, { topic: topicId, chat });
     if (this.followed(page)) return page;
     const follow = versions
       .flatMap((other) => (other === file ? [] : [this.store.pageFor(other, page.topicId)].filter((p): p is Page => !!p)))
