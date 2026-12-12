@@ -121,7 +121,10 @@ export function WorkspacesPanel({ topicId, state }: { topicId: string; state: St
   const newIn = shownFolder && ready.includes(shownFolder) ? [shownFolder, ...ready.filter((w) => w !== shownFolder)] : ready;
   const activeCount = activeTasks(tasks).length;
   const stepCount = stepCounts(steps);
-  const shownView = view ?? (stepCount.blocked > 0 ? 'steps' : activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
+  useEffect(() => {
+    if (view === undefined && stepCount.blocked > 0) setView('steps');
+  }, [view, stepCount.blocked]);
+  const shownView = view ??(stepCount.blocked > 0 ? 'steps' : activeCount > 0 || rows.length === 0 ? 'tasks' : 'workspaces');
   return (
     <>
       <div className="panel-head">

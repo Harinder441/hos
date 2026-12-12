@@ -99,6 +99,8 @@ export const echoScript: AgentScript = (input, _history, turn) => {
   if (choose) return [{ bus: 'workspace_choose', args: { repo: choose[1], why: choose[2] } }, { delta: `Asked which ${choose[1]} checkout.` }];
   const task = /^task (.+)$/.exec(input)?.[1];
   if (task) return [{ bus: 'task_create', args: { title: task } }, { delta: `Task added: ${task}` }];
+  const step = /^step( wait)? P([123]) (.+)$/.exec(input);
+  if (step) return [{ bus: 'step_add', args: { text: step[3], priority: Number(step[2]), waits: !!step[1] } }, { delta: `Step filed: ${step[3]}` }];
   const claim = /^claim (T\d+)$/.exec(input)?.[1];
   if (claim) return [{ bus: 'task_claim', args: { task: claim } }, { delta: `Claimed ${claim}.` }];
   const lock = /^lock (\S+)$/.exec(input)?.[1];

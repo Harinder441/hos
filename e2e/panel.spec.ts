@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { signIn } from './access.js';
-import { api, topicHash } from './fixtures.js';
+import { api, newTopic, tempGitRepo, topicHash } from './fixtures.js';
 import { expect, test } from './test.js';
 
 function repoWithScripts(): string {
@@ -142,4 +142,42 @@ test('the panel shows the changed files, the files this topic touched and the Ac
     await panel.getByRole('button', { name: 'Close workspaces' }).click();
     await expect(panel).toBeHidden();
   }
+});
+
+test('Steps: a blocked step shows in the sidebar, Home and the Steps tab; an open one only in the topic; Mark done wakes the chat with the reply', async ({ page }) => {
+  const name = `steps-${Date.now()}`;
+  const { topicId, chatId } = await newTopic({ title: name, repo: tempGitRepo() });
+  const client = await api();
+  await client.sendMessage(chatId, 'step wait P1 Send the 6-digit MFA code');
+  await client.sendMessage(chatId, 'step P3 Read the strategy page');
+  await expect.poll(async () => (await client.listTasks(topicId)).length, { timeout: 15_000 }).toBe(2);
+  await signIn(page);
+
+  const needs = page.getByRole('list', { name: 'Needs you' });
+  await expect(needs.getByRole('link').filter({ hasText: 'Send the 6-digit MFA code' })).toContainText('Step');
+  await expect(needs.getByText('Read the strategy page')).toHaveCount(0);
+  const row = page.getByRole('list', { name: 'Topics' }).first().getByRole('listitem').filter({ has: page.locator(`a[href="${topicHash(topicId)}"]`) });
+  await expect(row.locator('.sidebar-blk')).toHaveText('1 blocked step');
+
+  await page.goto(topicHash(topicId));
+  const panel = page.getByRole('complementary', { name: 'Workspaces panel' });
+  await expect(panel.getByRole('tab', { name: /Steps/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByText('1 blocked · 1 open')).toBeVisible();
+  const steps = panel.getByRole('list', { name: 'Your steps' }).getByRole('listitem');
+  await expect(steps).toHaveCount(2);
+  await expect(steps.first()).toHaveAccessibleName('Blocked P1 Send the 6-digit MFA code');
+  await expect(steps.last()).toHaveAccessibleName('Open P3 Read the strategy page');
+
+  await steps.first().getByRole('button', { name: /^P1 Send the 6-digit MFA code/ }).click();
+  await steps.first().getByLabel(/Reply to/).fill('code 123456');
+  await steps.first().getByRole('button', { name: 'Mark done' }).click();
+  await expect(panel.getByText('0 blocked · 1 open')).toBeVisible();
+  await expect(row.locator('.sidebar-blk')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: /did step T1: Send the 6-digit MFA code\. Their reply: code 123456/ })).toBeVisible({ timeout: 15_000 });
+
+  await panel.getByLabel(/Show done/).check();
+  await expect(steps).toHaveCount(2);
+  await expect(steps.last()).toHaveAccessibleName('Done P1 Send the 6-digit MFA code');
+  await panel.getByRole('tab', { name: /Tasks/ }).click();
+  await expect(panel.getByText('No tasks yet.', { exact: false })).toBeVisible();
 });
