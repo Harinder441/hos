@@ -20,8 +20,8 @@ npm run build:check   # a copy in dist-check/ that opens from file://, for headl
   is the recipe id, so a recipe's `docs: <page>#<id>` link always resolves.
 - Screenshots: `src/assets/shots/`, from real Claude chats on a demo hos. See "Screenshots" below.
 - Product page: `src/pages/index.astro` with `src/styles/landing.css`.
-- Demo page: `src/pages/demo.astro` (`/demo/`) plays `src/data/demo-run.json`, a hand-written sample run labelled as
-  made up, with `src/styles/demo.css`. The release script pins its install prompt too.
+- Demo page: `src/pages/demo.astro` (`/demo/`) shows `public/video/hos-demo.*`, a recorded run of a sandbox hos
+  (`scripts/demo-hos.sh`), with `src/styles/demo.css`. The release script pins its install prompt too.
 - For agents: `/llms.txt`, `/llms-full.txt`, and a Markdown twin of every page at `/docs/<page>.md`.
 - Fonts are bundled from `@fontsource-variable`; the site loads nothing from other hosts. Astro telemetry is off in
   every script (`ASTRO_TELEMETRY_DISABLED=1`).
