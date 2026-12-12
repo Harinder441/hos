@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Chat, DiagramInfo } from '../../../src/api/types.js';
 import { client, errorText, PHONE_QUERY, trapTab, useMediaQuery } from '../lib.js';
 import { computerLabels, useComputers } from '../model/computers.js';
@@ -283,11 +283,14 @@ export function ChatTabs({
   const starting = (tab: TopicTab) => drafting && !tab.agent && !state.timeline[tab.chatId]?.some((item) => item.kind === 'message');
   const shown = tabs.filter((tab) => !starting(tab) && (tab.sign === 'needs' || tab.chatId === selected || !closed.includes(lineage(tab.chatId))));
   const [linking, setLinking] = useState<{ kind: 'chat' | 'diagram'; chatId: string }>();
-  const [tabMenu, setTabMenu] = useState<{ tab: TopicTab; x: number; y: number }>();
+  const [tabMenu, setTabMenu] = useState<{ key: string; title: string; tab?: TopicTab; x: number; y: number }>();
   const draftId = newChatDraft(topicId);
   const [{ links: draftLinks = [] }] = useDraft(draftId);
-  const [draftMenu, setDraftMenu] = useState<{ x: number; y: number }>();
   const shownDiagrams = diagrams.filter((diagram) => diagram.id === diagramId || !closed.includes(diagramKey(diagram.id)));
+  const current = selected ? lineage(selected) : diagramId ? diagramKey(diagramId) : undefined;
+  useEffect(() => {
+    if (current && closed.includes(current)) setClosed(closed.filter((key) => key !== current));
+  }, [current]);
   const stored = state.topics[topicId]?.tabOrder ?? [];
   const [moved, setMoved] = useState<string[]>();
   useEffect(() => setMoved(undefined), [stored.join('\n')]);
@@ -349,31 +352,57 @@ export function ChatTabs({
   const dropClass = (key: string) => (marker?.key === key && dragging !== key ? (marker.after ? ' drop-after' : ' drop-before') : '');
   const closing = useRef(new Set<string>());
   useEffect(() => closing.current.clear(), [closed.join('\n')]);
-  const shut = (drop: string[], current: boolean) => {
+  const shut = (drop: string[], keep?: string) => {
     for (const key of drop) closing.current.add(key);
-    setClosed([...closed, ...drop]);
-    if (!current) return;
+    setClosed([...new Set([...closed.filter((key) => key !== keep), ...drop])]);
+    if (!current || !drop.includes(current)) return;
     const rest = items.filter((item) => !closing.current.has(item.key));
-    const chat = rest.find((item) => item.tab)?.tab;
-    const diagram = rest.find((item) => item.diagram)?.diagram;
-    location.hash = chat ? topicHref(topicId, chat.chatId) : diagram ? diagramHref(topicId, diagram.id) : newChatHref(topicId);
+    const next = rest.find((item) => item.key === keep) ?? rest.find((item) => item.tab) ?? rest.find((item) => item.diagram);
+    location.hash = next?.tab ? topicHref(topicId, next.tab.chatId) : next?.diagram ? diagramHref(topicId, next.diagram.id) : newChatHref(topicId);
   };
-  const close = (tab: TopicTab) => shut([lineage(tab.chatId)], tab.chatId === selected);
-  const closeDiagram = (diagram: DiagramInfo) => shut([diagramKey(diagram.id)], diagram.id === diagramId);
-  const closeChats = (keep?: TopicTab) => {
-    const drop = items.filter((item) => item.tab && item.tab.chatId !== keep?.chatId);
+  const close = (tab: TopicTab) => shut([lineage(tab.chatId)]);
+  const closeDiagram = (diagram: DiagramInfo) => shut([diagramKey(diagram.id)]);
+  const closable = items.filter((item) => item.tab?.sign !== 'needs');
+  const helpers = closable.filter((item) => item.tab?.agent);
+  const closeTabs = (drop: typeof items, keep?: string) =>
     shut(
-      drop.map((item) => item.key),
-      drop.some((item) => item.tab!.chatId === selected),
+      drop.filter((item) => item.key !== keep).map((item) => item.key),
+      keep,
     );
-  };
-  const tabMenuItems = (tab: TopicTab): MenuItem[] => [
-    { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: tab.chatId }) },
-    { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: tab.chatId }) },
-    'separator',
-    { label: 'Close others', onSelect: () => closeChats(tab) },
-    { label: 'Close all', onSelect: () => closeChats() },
+  const tabMenuItems = (key: string, tab?: TopicTab): MenuItem[] => [
+    ...(tab
+      ? ([
+          { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: tab.chatId }) },
+          { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: tab.chatId }) },
+          'separator',
+        ] satisfies MenuItem[])
+      : key === draftId
+        ? ([
+            { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: draftId }) },
+            { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: draftId }) },
+            'separator',
+          ] satisfies MenuItem[])
+        : []),
+    ...(helpers.length
+      ? [
+          {
+            label: `Close helper chats (${helpers.length})`,
+            content: (
+              <>
+                Close helper chats<span className="when hist-when">{helpers.length}</span>
+              </>
+            ),
+            onSelect: () => closeTabs(helpers),
+          },
+        ]
+      : []),
+    { label: 'Close others', onSelect: () => closeTabs(closable, key) },
+    { label: 'Close all', onSelect: () => closeTabs(closable) },
   ];
+  const openTabMenu = (e: MouseEvent<HTMLElement>, key: string, title: string, tab?: TopicTab) => {
+    e.preventDefault();
+    setTabMenu({ key, title, ...(tab ? { tab } : {}), x: e.clientX, y: e.clientY });
+  };
   const addDiagram = () => {
     setError(undefined);
     client.createDiagram(topicId).then(
@@ -415,10 +444,7 @@ export function ChatTabs({
                 className={`ctab${tint.className}${dropClass(key)}`}
                 style={tint.style}
                 aria-current={tab.chatId === selected ? 'page' : undefined}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setTabMenu({ tab, x: e.clientX, y: e.clientY });
-                }}
+                onContextMenu={(e) => openTabMenu(e, key, title, tab)}
                 {...drag(key, [DRAG_CHAT, key])}
               >
                 <a role="tab" href={topicHref(topicId, tab.chatId)} aria-selected={tab.chatId === selected} tabIndex={tab.chatId === selected ? 0 : -1} title={title}>
@@ -443,7 +469,14 @@ export function ChatTabs({
             );
           }
           return (
-            <div key={key} data-tab-key={key} className={`ctab${dropClass(key)}`} aria-current={diagram.id === diagramId ? 'page' : undefined} {...drag(key, [DRAG_DIAGRAM, diagram.id])}>
+            <div
+              key={key}
+              data-tab-key={key}
+              className={`ctab${dropClass(key)}`}
+              aria-current={diagram.id === diagramId ? 'page' : undefined}
+              onContextMenu={(e) => openTabMenu(e, key, diagram.title)}
+              {...drag(key, [DRAG_DIAGRAM, diagram.id])}
+            >
               {renaming === diagram.id ? (
                 <input
                   className="ctab-rename"
@@ -492,10 +525,7 @@ export function ChatTabs({
             className="ctab"
             data-draft-tab=""
             aria-current="page"
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setDraftMenu({ x: e.clientX, y: e.clientY });
-            }}
+            onContextMenu={(e) => openTabMenu(e, draftId, 'New chat')}
           >
             <a role="tab" href={newChatHref(topicId)} aria-selected={true} tabIndex={0} title="New chat">
               <span className="ctab-title">New chat</span>
@@ -511,26 +541,12 @@ export function ChatTabs({
       )}
       {tabMenu && (
         <Menu
-          label={`Actions for ${tabMenu.tab.title}`}
-          items={tabMenuItems(tabMenu.tab)}
+          label={`Actions for ${tabMenu.title}`}
+          items={tabMenuItems(tabMenu.key, tabMenu.tab)}
           at={{ x: tabMenu.x, y: tabMenu.y }}
           onClose={(refocus) => {
             setTabMenu(undefined);
-            if (refocus) document.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(lineage(tabMenu.tab.chatId))}"] [role="tab"]`)?.focus();
-          }}
-        />
-      )}
-      {draftMenu && (
-        <Menu
-          label="Actions for New chat"
-          items={[
-            { label: 'Link chat…', onSelect: () => setLinking({ kind: 'chat', chatId: draftId }) },
-            { label: 'Attach diagram…', onSelect: () => setLinking({ kind: 'diagram', chatId: draftId }) },
-          ]}
-          at={draftMenu}
-          onClose={(refocus) => {
-            setDraftMenu(undefined);
-            if (refocus) document.querySelector<HTMLElement>('[data-draft-tab] [role="tab"]')?.focus();
+            if (refocus) document.querySelector<HTMLElement>(tabMenu.key === draftId ? '[data-draft-tab] [role="tab"]' : `[data-tab-key="${CSS.escape(tabMenu.key)}"] [role="tab"]`)?.focus();
           }}
         />
       )}
