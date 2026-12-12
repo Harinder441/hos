@@ -334,6 +334,7 @@ export class Hos {
   private readonly retired = new Set<string>();
   private readonly inTurn = new Set<string>();
   private readonly afterTurn = new Map<string, () => Promise<void>>();
+  private readonly profileAfterTurn = new Map<string, string>();
   private readonly stopBlocks = new Map<string, number>();
   private readonly handoffAskedAt = new Map<string, number>();
   private readonly refreshes = new Map<string, { askedAt: number | null; attempts: number; accepted: boolean }>();
@@ -1112,6 +1113,8 @@ export class Hos {
     const chat = this.store.getChat(chatId);
     if (!chat) return;
     for (const listener of this.turnListeners) listener(chat);
+    const profile = this.profileAfterTurn.get(chatId);
+    if (profile) this.background(chatId, () => this.switchProfile(chatId, profile).then(() => {}));
   }
 
   private topicActivity(chatId: string | null): void {
@@ -1225,7 +1228,7 @@ export class Hos {
       ...this.newChat(topicId, randomUUID(), role, 'human', harness.id),
       model: pick.model ?? defaults.model ?? null,
       effort: (pick.effort as Effort | undefined) ?? defaults.effort ?? null,
-      chrome: pick.chrome ?? defaults.browser,
+      chrome: pick.chrome ?? false,
       notify: pick.notify ?? true,
       profile: this.requireProfile(pick.profile),
     };
@@ -1641,9 +1644,6 @@ export class Hos {
     if (request.model && !harness.models().list.some((m) => m.id === request.model)) {
       return { outcome: 'refused', text: `Spawn denied: ${agent} has no model "${request.model}"; pick one of ${harness.models().list.map((m) => m.id).join(', ')}.` };
     }
-    if (request.browser && !harness.features.browser) {
-      return { outcome: 'refused', text: `Spawn denied: browser: true needs a harness with the browser (${this.harnesses.all().filter((h) => h.features.browser).map((h) => h.id).join(', ')}); ${agent} has no browser.` };
-    }
     const profile = request.profile ?? GENERIC;
     const profiles = this.profiles();
     if (profile !== GENERIC && !profiles.list.some((p) => p.id === profile)) {
@@ -1760,7 +1760,7 @@ export class Hos {
       title: request.role === 'main' ? request.intent : null,
       naming: false,
       tabClosed: false,
-      chrome: request.browser ?? defaults.browser,
+      chrome: false,
       notify: request.notify === true,
       profile,
     };
@@ -2360,7 +2360,6 @@ export class Hos {
         ...(brainDir ? { brainDir } : {}),
         ...(chat.model ? { model: chat.model } : {}),
         ...(chat.effort ? { effort: chat.effort } : {}),
-        ...(chat.chrome ? { chrome: true } : {}),
         ...this.launchProfile(chat),
         resume: nativeId,
       });
@@ -3899,6 +3898,7 @@ export class Hos {
     if (request.agentId && request.tool === 'mcp__hos__complete') {
       return '[hos] Refused: an Agent-tool subagent cannot call complete; only the chat itself finishes its contract. Return your result to the agent that started you in your final message.';
     }
+    if (usesBrowser(request.tool, request.input) && !this.store.getChat(chatId)?.chrome) return browserRefused();
     // ToolSearch stays allowed during handoff: a deferred hos bus tool the handoff needs (e.g. handoff_ready if it was
     // not preloaded) is found through it, and it reads nothing and edits nothing (H5).
     if (!this.handingOff(chatId) || request.tool === 'Skill' || request.tool === 'ToolSearch' || request.tool.startsWith('mcp__hos__')) return undefined;
@@ -4231,12 +4231,12 @@ export class Hos {
     profileId: string | undefined,
     agent: string | undefined,
     fallback = this.harnesses.primary.id,
-  ): { agent: string; model?: string; effort?: Effort; browser: boolean } {
+  ): { agent: string; model?: string; effort?: Effort } {
     const { profile } = profileFor(this.profiles(), profileId ?? GENERIC);
     const id = agent ?? (profile.harness && this.harnesses.get(profile.harness) ? profile.harness : fallback);
     const own = profile.models[id];
     const model = own?.model && this.harnesses.get(id)?.models().list.some((m) => m.id === own.model) ? own.model : undefined;
-    return { agent: id, ...(model ? { model } : {}), ...(own?.effort ? { effort: own.effort } : {}), browser: profile.browser && !!this.harnesses.get(id)?.features.browser };
+    return { agent: id, ...(model ? { model } : {}), ...(own?.effort ? { effort: own.effort } : {}) };
   }
 
   hiddenBusTools(chatId: string): string[] {
@@ -4257,7 +4257,7 @@ export class Hos {
   private runtimeSession(chat: Chat, cwd: string, env: Record<string, string>, extraDirs: string[], resume?: string): Promise<AgentSession> {
     const chatId = chat.id;
     const { brainDir } = this.options;
-    const { model, effort, chrome } = chat;
+    const { model, effort } = chat;
     return this.runtimeFor(chat).start(
       {
         chatId,
@@ -4269,7 +4269,6 @@ export class Hos {
         ...(resume ? { resume } : {}),
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        ...(chrome ? { chrome } : {}),
         ...(this.busUrl ? { bus: { url: this.busUrl, token: this.bus.mintToken(chatId) } } : {}),
         ...(this.options.mcpServers?.length ? { mcpServers: this.options.mcpServers } : {}),
         ...this.hiddenSkills(),
@@ -5088,6 +5087,8 @@ export class Hos {
     if (this.inTerminal.has(chatId)) throw new HosError(409, `chat ${chatId} is taken over in a terminal; hand it back first`);
     if (isHalted(chat.state) || ENDED_STATES.has(chat.state) || chat.state === 'handed_off') return chat;
     await this.halt(chatId, 'paused');
+    const profile = this.profileAfterTurn.get(chatId);
+    if (profile) return this.switchProfile(chatId, profile);
     return this.requireChat(chatId);
   }
 
@@ -5107,6 +5108,51 @@ export class Hos {
     await this.resumeSession(this.requireChat(chatId)).catch(() => {});
     this.pump();
     return this.requireChat(chatId);
+  }
+
+  setChatBrowser(chatId: string, on: unknown): Chat {
+    const chat = this.requireChat(chatId);
+    if (typeof on !== 'boolean') throw new HosError(400, 'browser must be true or false');
+    if (chat.chrome === on) return chat;
+    this.record({ type: 'chat.browser', chatId, on }, () => this.store.setChatChrome(chatId, on));
+    return { ...chat, chrome: on };
+  }
+
+  async setChatProfile(chatId: string, to: string, when: string | undefined): Promise<Chat> {
+    const chat = this.requireChat(chatId);
+    if (when !== undefined && when !== 'now' && when !== 'after_turn') throw new HosError(400, 'when must be now or after_turn');
+    const computer = this.chatComputer(chatId);
+    if (computer) throw new HosError(409, `chat ${chatId} runs on ${computer}; change its profile there`);
+    if (this.inTerminal.has(chatId)) throw new HosError(409, `chat ${chatId} is taken over in a terminal; hand it back first`);
+    if (chat.state === 'handed_off' || chat.state === 'archived') throw new HosError(409, `chat ${chatId} is ${chat.state}, so its profile can’t change`);
+    this.requireProfile(to);
+    if (to === chat.profile) {
+      this.profileAfterTurn.delete(chatId);
+      return chat;
+    }
+    if (when === 'after_turn' && this.inTurn.has(chatId)) {
+      this.profileAfterTurn.set(chatId, to);
+      this.record({ type: 'chat.profile', chatId, from: chat.profile, to, queued: true });
+      return chat;
+    }
+    return this.switchProfile(chatId, to);
+  }
+
+  private async switchProfile(chatId: string, to: string): Promise<Chat> {
+    this.profileAfterTurn.delete(chatId);
+    const chat = this.requireChat(chatId);
+    if (chat.profile === to || chat.state === 'handed_off' || chat.state === 'archived') return chat;
+    this.record({ type: 'chat.profile', chatId, from: chat.profile, to }, () => this.store.setChatProfile(chatId, to));
+    this.store.insertNotice(chatId, this.profileNote(chat.profile, to), this.clock.now(), false);
+    return this.restartChat(chatId);
+  }
+
+  private profileNote(from: string, to: string): string {
+    const { profile } = profileFor(this.profiles(), to);
+    const skills = profile.skills === 'all' ? 'every skill' : `${profile.skills.length} skills (${profile.skills.join(', ')})`;
+    const start = profile.canStart === 'all' ? 'any profile' : profile.canStart.join(', ') || 'none';
+    const write = profile.writeScope === 'work_dir' ? 'the topic’s work folder only' : 'anywhere hos allows';
+    return `${ownerStart()} changed this chat's profile from ${from} to ${to}, and hos restarted it on the same session. The profile text in your system prompt is now ${to}'s. You can use ${skills}. You may write: ${write}. You can start: ${start}. Your model and effort are unchanged. Your conversation so far is kept; carry on from it under the new profile.`;
   }
 
   setChatPick(chatId: string, pick: { model?: string; effort?: string }): Chat {
@@ -5216,7 +5262,7 @@ export class Hos {
         ...this.newChat(topic.id, randomUUID(), 'main', 'human', harness.id),
         model,
         effort: effort as Effort,
-        chrome: pick.chrome ?? defaults.browser,
+        chrome: pick.chrome ?? false,
         notify: pick.notify ?? true,
         profile: this.requireProfile(pick.profile),
       },
@@ -5253,11 +5299,8 @@ export class Hos {
   }
 
   private async spawnOnComputer(parent: Chat, topic: Topic, name: string, request: SpawnRequest): Promise<BusReply & { chatId?: string }> {
-    if (request.browser && this.requireComputers().target(name).caps?.browser === false) {
-      return { outcome: 'refused', text: `Spawn denied: ${name} has no Chrome, so browser: true can’t run there.` };
-    }
-    const { agent, model, effort, browser } = request;
-    const answer = await this.startOnComputer(topic, { agent, model, effort, chrome: browser }, name, { parent, request });
+    const { agent, model, effort } = request;
+    const answer = await this.startOnComputer(topic, { agent, model, effort, chrome: false }, name, { parent, request });
     return { outcome: answer.outcome ?? 'ok', text: answer.text ?? '', ...(answer.chat ? { chatId: answer.chat.id } : {}) };
   }
 
@@ -5574,6 +5617,20 @@ const refreshAsk = () =>
 const refreshBoot = () => `[hos] Your context was refreshed. Read PROGRESS.md (progress_read), then tasks and roster. If something is pending, continue it, but do not wait on chats that are still working: a done notice from each one wakes you. Otherwise greet ${owner()} in one line.`;
 const SALVAGE_EVENTS = 30;
 const FILE_TOOLS: Record<string, string> = { Read: 'file_path', Write: 'file_path', Edit: 'file_path', MultiEdit: 'file_path' };
+const BROWSER_SKILL = 'playwright';
+const BROWSER_MCP = /^mcp__(claude-in-chrome|playwright)__/;
+const COMMAND_WORD = /(?:^|[;&|({\n]|\$\(|\b(?:then|do|else)\s)\s*(?:\w+=\S*\s+)*(?:(?:sudo|env|exec|command)\s+)*(?:npx\s+(?:-y\s+)?)?([\w./@-]+)/g;
+const browserRefused = () =>
+  `[hos] Refused: Browser is off for this chat, so it can't use Playwright in ${owner()}'s Chrome. ${ownerStart()} can turn Browser on in this chat's composer; stop and ask instead of working around it.`;
+
+function usesBrowser(tool: string, input: unknown): boolean {
+  if (BROWSER_MCP.test(tool)) return true;
+  const fields = (input ?? {}) as Record<string, unknown>;
+  if (tool === 'Skill') return String(fields.skill ?? '').split(':').at(-1) === BROWSER_SKILL;
+  if (!SHELL_TOOLS.includes(tool)) return false;
+  const command = String(fields.command ?? '').replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, '""');
+  return [...command.matchAll(COMMAND_WORD)].some(([, word]) => basename(word!).split('@')[0] === 'playwright-cli' || word!.startsWith('@playwright/cli'));
+}
 const MINUTE = 60_000;
 // The MCP client aborts a tool call around 60 s, so wait and workspace_wait cap each blocking call below that
 // and return a "still running, wait again" result instead of surfacing a client-side timeout (H2).

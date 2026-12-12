@@ -6,7 +6,7 @@ import { startTopic } from '../model/index.js';
 import { Icon, IconButton } from '../shell/icons.js';
 import { useShell } from '../shell/Layout.js';
 import { topicHref } from '../shell/routes.js';
-import { extraHarness, harnessHas, modelLabel, useHarnesses, useModels } from '../topic/catalog.js';
+import { extraHarness, modelLabel, useHarnesses, useModels } from '../topic/catalog.js';
 import { BrowserSwitch } from '../topic/Composer.js';
 import { ComputerPick, lacksHarness, useComputerChoice } from '../topic/ComputerPick.js';
 import { profileDefaults, useProfilePick } from '../topic/ProfilePick.js';
@@ -33,8 +33,7 @@ export function NewChat({ prompt, quickTitle = 'Quick chats' }: { prompt: string
   const setText = (next: string) => setDraft((draft) => ({ ...draft, text: next }));
   const [picked, setModel] = useState<string>();
   const [pickedEffort, setEffort] = useState<Effort>();
-  const [pickedChrome, setChrome] = useState<boolean>();
-  const chrome = pickedChrome ?? profilePick.browser;
+  const [chrome, setChrome] = useState(false);
   const [quick, setQuick] = useState(false);
   const pickAgent = (id: string) => {
     setAgent(id);
@@ -76,7 +75,7 @@ export function NewChat({ prompt, quickTitle = 'Quick chats' }: { prompt: string
         desk: quick,
         ...profilePick.pick,
         ...(agent ? { agent } : {}),
-        ...(harnessHas(harness, 'browser') ? { chrome: chrome && !noChrome } : {}),
+        chrome: chrome && !noChrome,
         ...(computer.picked ? { computer: computer.picked.name } : {}),
       };
       const { topicId, chatId } = await startTopic(message || 'See the attached files.', pick, data);
@@ -187,12 +186,11 @@ export function NewChat({ prompt, quickTitle = 'Quick chats' }: { prompt: string
             />
             {profilePick.picker && <Picker {...profilePick.picker} />}
             <ComputerPick choice={computer} onPick={(picked) => pickedAgent && lacksHarness(picked?.caps ?? null, pickedAgent) && pickAgent(harnesses![0]!.id)} />
-            {harnessHas(harness, 'browser') &&
-              (noChrome ? (
-                <BrowserSwitch on={false} title={`${computer.picked!.name} has no Chrome`} />
-              ) : (
-                <BrowserSwitch on={chrome} onToggle={() => setChrome(!chrome)} />
-              ))}
+            {noChrome ? (
+              <BrowserSwitch on={false} title={`${computer.picked!.name} has no Chrome`} />
+            ) : (
+              <BrowserSwitch on={chrome} start onToggle={() => setChrome(!chrome)} />
+            )}
             <button
               type="button"
               className={`mode-switch quick-switch${quick ? ' on' : ''}`}

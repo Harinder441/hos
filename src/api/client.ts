@@ -769,7 +769,7 @@ export class HosClient {
     return this.post(`/api/chats/${encodeURIComponent(chatId)}/restart`, {});
   }
 
-  setChatPick(chatId: string, pick: { model?: string; effort?: Effort }): Promise<Chat> {
+  setChatPick(chatId: string, pick: { model?: string; effort?: Effort; browser?: boolean; profile?: string; when?: 'now' | 'after_turn' }): Promise<Chat> {
     return this.post(`/api/chats/${encodeURIComponent(chatId)}/pick`, pick);
   }
 

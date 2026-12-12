@@ -306,6 +306,11 @@ export interface ProfileInfo {
   defaults: { harness: string | null; models: Record<string, { model: string | null; effort: Effort | null }> };
   browser: boolean;
   picker: boolean;
+  skillNames?: string[] | null;
+  writeScope?: 'any' | 'work_dir';
+  hiddenTools?: number;
+  turnContext?: string[];
+  handoffSkill?: string;
 }
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
@@ -659,6 +664,8 @@ export type EventBody =
   | { type: 'diagram.changed'; id: string }
   | { type: 'canvas.created' | 'canvas.updated' | 'canvas.submitted'; topicId: string; chatId: string; ref: string; version: number }
   | { type: 'chat.pick'; chatId: string; model: string | null; effort: Effort | null }
+  | { type: 'chat.browser'; chatId: string; on: boolean }
+  | { type: 'chat.profile'; chatId: string; from: string; to: string; queued?: boolean }
   | { type: 'chat.titled'; chatId: string; title: string; naming: boolean }
   | { type: 'chat.tab'; chatId: string; closed: boolean }
   | { type: 'chat.notify'; chatId: string; notify: boolean }

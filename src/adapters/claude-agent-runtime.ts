@@ -180,7 +180,6 @@ export class ClaudeAgentRuntime implements AgentRuntime {
         systemPrompt: { type: 'preset', preset: 'claude_code', ...(append ? { append } : {}) },
         permissionMode: 'default',
         settings: { crossSessionInbound: 'refuse' },
-        ...(spec.chrome ? { extraArgs: { chrome: null } } : {}),
         disallowedTools: [...HIDDEN_TOOLS, ...(spec.hideTools ?? [])],
         ...(shown ? { skills: shown } : {}),
         includePartialMessages: true,
@@ -343,7 +342,6 @@ export class ClaudeAgentRuntime implements AgentRuntime {
       'default',
       ...((spec.model ?? this.options.model) ? ['--model', (spec.model ?? this.options.model)!] : []),
       ...(spec.effort ? ['--effort', spec.effort] : []),
-      ...(spec.chrome ? ['--chrome'] : []),
       ...directories.flatMap((dir) => ['--add-dir', dir]),
       ...(append ? ['--append-system-prompt', append] : []),
     ];

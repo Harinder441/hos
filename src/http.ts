@@ -640,7 +640,13 @@ export function createHttpServer(
     [
       'POST',
       /^\/api\/chats\/([^/]+)\/pick$/,
-      async (body, [chatId]) => hos.setChatPick(decodeURIComponent(chatId!), { model: optionalText(body, 'model'), effort: optionalText(body, 'effort') }),
+      async (body, [chatId]) => {
+        const id = decodeURIComponent(chatId!);
+        const profile = optionalText(body, 'profile');
+        if (profile !== undefined) return hos.setChatProfile(id, profile, optionalText(body, 'when'));
+        if (body.browser !== undefined) return hos.setChatBrowser(id, body.browser);
+        return hos.setChatPick(id, { model: optionalText(body, 'model'), effort: optionalText(body, 'effort') });
+      },
     ],
     ['POST', /^\/api\/chats\/([^/]+)\/tab$/, async (body, [chatId]) => hos.setChatTabClosed(decodeURIComponent(chatId!), body.closed === true)],
     ['POST', /^\/api\/chats\/([^/]+)\/load$/, async (_, [chatId]) => hos.loadRemoteChat(decodeURIComponent(chatId!))],

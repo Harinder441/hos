@@ -9,7 +9,7 @@ import { slow } from '../timing.js';
 import { badgeText, extraHarness, harnessHas, modelLabel, useHarnesses, useModels } from './catalog.js';
 import { ComputerNote, ComputerPick, lacksHarness, useComputerChoice } from './ComputerPick.js';
 import { linkDraft, newChatDraft } from './Links.js';
-import { lastProfile, profileDefaults, profileStyle, useContextRefresh, useProfileColors, useProfilePick } from './ProfilePick.js';
+import { lastProfile, profileDefaults, ProfileSwitchSheet, profileStyle, useContextRefresh, useProfileColors, useProfilePick, useProfiles } from './ProfilePick.js';
 import { RESTART_COMMAND, useSlash } from './slash.js';
 import { AttachmentChip } from './timeline.js';
 import { useAttach } from './useAttach.js';
@@ -131,6 +131,26 @@ export const Composer = forwardRef<
 
   useGrow(box, text);
   const pick = (choice: { model?: string; effort?: Effort }) => client.setChatPick(chat.id, choice).catch((e: unknown) => setError(errorText(e)));
+  const profiles = useProfiles();
+  const [switchTo, setSwitchTo] = useState<string>();
+  const [switching, setSwitching] = useState(false);
+  const offered = profiles?.filter((p) => p.picker || p.id === chat.profile) ?? [];
+  const profileOptions =
+    offered.length > 1 && !disabled && !chat.computer ? offered.map((p) => ({ value: p.id, label: p.id + (p.id === chat.profile ? ' · current' : ''), hint: p.description })) : null;
+  const switchTarget = switchTo ? profiles?.find((p) => p.id === switchTo) : undefined;
+  const switchProfile = async (when: 'now' | 'after_turn') => {
+    if (!switchTo) return;
+    setSwitching(true);
+    setError(undefined);
+    try {
+      await client.setChatPick(chat.id, { profile: switchTo, when });
+      setSwitchTo(undefined);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSwitching(false);
+    }
+  };
   const hold = state.holds[chat.id];
   const governorQueued = chat.state === 'queued' && !queued;
   return (
@@ -174,6 +194,19 @@ export const Composer = forwardRef<
               <b>Queued:</b> {hold?.reason ?? 'waiting for a running chat to finish'}
             </span>
           </div>
+        )}
+        {switchTarget && (
+          <ProfileSwitchSheet
+            from={profiles?.find((p) => p.id === chat.profile)}
+            fromId={chat.profile}
+            to={switchTarget}
+            agent={chat.agent}
+            model={`${modelLabel(models, chat.model)} · ${chat.effort ?? 'default'}`}
+            working={working}
+            busy={switching}
+            onSwitch={(when) => void switchProfile(when)}
+            onCancel={() => setSwitchTo(undefined)}
+          />
         )}
         <PendingFiles pending={pending} setPending={setPending} />
         {slash.menu}
@@ -234,7 +267,19 @@ export const Composer = forwardRef<
             onModel={(model) => void pick({ model })}
             onEffort={(effort) => void pick({ effort })}
           />
-          {harnessHas(harness, 'browser') && <BrowserSwitch on={chat.chrome ?? false} />}
+          {profileOptions && (
+            <Pick
+              label="Profile"
+              shown={chat.profile}
+              name={`Profile: ${chat.profile}, change it for this chat`}
+              sections={[{ label: 'Profile for this chat. The conversation is kept.', value: chat.profile, options: profileOptions, onPick: setSwitchTo }]}
+            />
+          )}
+          <BrowserSwitch
+            on={chat.chrome ?? false}
+            {...(chat.computer ? { title: `Browser: ${chat.chrome ? 'on' : 'off'}; this chat runs on ${chat.computer}` } : {})}
+            {...(disabled || chat.computer ? {} : { onToggle: () => void client.setChatPick(chat.id, { browser: !chat.chrome }).catch((e: unknown) => setError(errorText(e))) })}
+          />
           {canRefresh && <ContextRefreshButton busy={refreshing} onClick={() => void refreshContext()} />}
           <span className="spacer" />
           {busy && <Sending />}
@@ -263,9 +308,8 @@ export function DraftComposer({ topicId, home, state }: { topicId: string; home?
   const [agent, setAgent] = useState<string>();
   const [model, setModel] = useState<string>();
   const [effort, setEffort] = useState<Effort>();
-  const [pickedChrome, setChrome] = useState<boolean>();
+  const [chrome, setChrome] = useState(false);
   const profilePick = useProfilePick(lastProfile(Object.values(state.chats), topicId));
-  const chrome = pickedChrome ?? profilePick.browser;
   const shownAgent = agent ?? profilePick.defaults?.harness ?? harnesses?.[0]?.id;
   const harness = extraHarness(harnesses, shownAgent);
   const models = harness?.models ?? policyModels;
@@ -298,7 +342,7 @@ export function DraftComposer({ topicId, home, state }: { topicId: string; home?
         ...(agent ? { agent } : {}),
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
-        ...(harnessHas(harness, 'browser') ? { chrome: chrome && !noChrome } : {}),
+        chrome: chrome && !noChrome,
         ...profilePick.pick,
         ...(computer.picked ? { computer: computer.picked.name } : {}),
       });
@@ -389,12 +433,11 @@ export function DraftComposer({ topicId, home, state }: { topicId: string; home?
           />
           {profilePick.picker && <Pick label="Profile" shown={profilePick.profile} sections={[profilePick.picker]} />}
           <ComputerPick choice={computer} onPick={(picked) => agent && lacksHarness(picked?.caps ?? null, agent) && pickAgent(harnesses![0]!.id)} />
-          {harnessHas(harness, 'browser') &&
-            (noChrome ? (
-              <BrowserSwitch on={false} title={`${computer.picked!.name} has no Chrome`} />
-            ) : (
-              <BrowserSwitch on={chrome} onToggle={() => setChrome(!chrome)} />
-            ))}
+          {noChrome ? (
+            <BrowserSwitch on={false} title={`${computer.picked!.name} has no Chrome`} />
+          ) : (
+            <BrowserSwitch on={chrome} start onToggle={() => setChrome(!chrome)} />
+          )}
           <span className="spacer" />
           {busy && <Sending />}
           <SendButton busy={busy} disabled={busy || (!text.trim() && !ready.length)} />
@@ -472,10 +515,14 @@ function useGrow(box: RefObject<HTMLTextAreaElement | null>, text: string) {
   }, [text]);
 }
 
-export function BrowserSwitch({ on, onToggle, title: reason }: { on: boolean; onToggle?: () => void; title?: string }) {
+export function BrowserSwitch({ on, onToggle, title: reason, start }: { on: boolean; onToggle?: () => void; title?: string; start?: boolean }) {
   const title =
     reason ??
-    (onToggle ? `Start with Claude in Chrome: ${on ? 'on' : 'off'}` : `Browser: ${on ? 'on' : 'off'} (set when a chat starts)`);
+    (start
+      ? `Start with Browser (Playwright in your Chrome): ${on ? 'on' : 'off'}`
+      : on
+        ? 'Browser (Playwright in your Chrome): on. This chat can drive your Chrome.'
+        : 'Browser (Playwright in your Chrome): off. This chat cannot use the browser.');
   return (
     <button type="button" className={`mode-switch browser-switch${on ? ' on' : ''}`} aria-label="Browser" aria-pressed={on} title={title} disabled={!onToggle} onClick={onToggle}>
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -483,6 +530,9 @@ export function BrowserSwitch({ on, onToggle, title: reason }: { on: boolean; on
         <path d="M2 6h12" />
         <path d="M4.25 4.25h.01M6 4.25h.01" />
       </svg>
+      <span className="browser-label" aria-hidden="true">
+        Browser {on ? 'on' : 'off'}
+      </span>
     </button>
   );
 }

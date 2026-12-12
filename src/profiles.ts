@@ -254,6 +254,11 @@ export function profileInfo(profile: Profile): ProfileInfo {
     defaults: { harness: profile.harness, models: profile.models },
     browser: profile.browser,
     picker: profile.picker,
+    skillNames: profile.skills === 'all' ? null : profile.skills,
+    writeScope: profile.writeScope,
+    hiddenTools: profile.hideTools.length,
+    turnContext: profile.turnContext,
+    handoffSkill: profile.handoffSkill,
   };
 }
 

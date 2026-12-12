@@ -78,7 +78,6 @@ export interface AgentChatSpec {
   model?: string;
   effort?: Effort;
   mode?: ChatMode;
-  chrome?: boolean;
   bus?: BusEndpoint;
   mcpServers?: ExternalMcpServer[];
   hideSkills?: string[];

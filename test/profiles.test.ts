@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { callBus, listBusTools } from '../src/fakes/bus-client.js';
 import { FakeClock } from '../src/fakes/fake-clock.js';
-import { ScriptedAgentRuntime } from '../src/fakes/scripted-agent-runtime.js';
+import { ScriptedAgentRuntime, type AgentScript } from '../src/fakes/scripted-agent-runtime.js';
 import { NO_FEATURES, type Harness } from '../src/harnesses/harness.js';
 import { cleanupAll, collect, startTestDaemon, tempDir, tempGitRepo } from './harness.js';
 import { newTopic } from './topics.js';
@@ -268,12 +268,11 @@ async function testerDaemon(extra: Parameters<typeof startTestDaemon>[0] = {}) {
   return { hos, topic, spec, chat, brain };
 }
 
-test("a profile with browser: true starts its chats with the Browser on unless the pick or spawn turns it off", async () => {
+test('every chat starts with Browser off, even on a profile with browser: true or a spawn that asks for it; only the pick turns it on', async () => {
   const { hos, topic, spec, chat } = await testerDaemon();
 
-  const started = await hos.client.addTopicChat(topic.id, { profile: 'tester' });
-  expect([started.chrome, spec(started.id).chrome]).toEqual([true, true]);
-  expect((await hos.client.addTopicChat(topic.id, { profile: 'tester', chrome: false })).chrome).toBe(false);
+  expect((await hos.client.addTopicChat(topic.id, { profile: 'tester' })).chrome).toBe(false);
+  expect((await hos.client.addTopicChat(topic.id, { profile: 'tester', chrome: true })).chrome).toBe(true);
   expect((await hos.client.addTopicChat(topic.id, {})).chrome).toBe(false);
 
   const parent = await hos.client.addTopicChat(topic.id, {});
@@ -283,9 +282,9 @@ test("a profile with browser: true starts its chats with the Browser on unless t
     expect(chatId, output).toBeDefined();
     return chat(chatId!);
   };
-  expect((await spawn('tester', { profile: 'tester' })).chrome).toBe(true);
-  expect((await spawn('off', { profile: 'tester', browser: false })).chrome).toBe(false);
-  expect((await spawn('plain')).chrome).toBe(false);
+  expect((await spawn('tester', { profile: 'tester' })).chrome).toBe(false);
+  expect((await spawn('asks', { profile: 'tester', browser: true })).chrome).toBe(false);
+  expect((await spawn('plain', { browser: true })).chrome).toBe(false);
 });
 
 test('a profile with picker: false is listed as spawn-only, and the directory and spawn still offer it', async () => {
@@ -330,4 +329,89 @@ test('a schedules.yaml row can name a profile; its run starts with it, and an un
   expect(list.schedules.map((s) => [s.id, s.profile])).toEqual([['life-run', 'life'], ['fresh-run', 'engineer'], ['ghost-run', 'nobody']]);
   expect(list.problems).toEqual([expect.stringContaining('ghost-run') as string]);
   expect(list.problems[0]).toContain('profile "nobody"');
+});
+
+async function switchDaemon() {
+  const brain = await brainWithProfiles();
+  const contexts: string[] = [];
+  const script: AgentScript = (input, _history, turn) => {
+    contexts.push(turn.context ?? '');
+    return input === 'slow' ? [{ afterMs: 60_000, delta: 'slow done' }] : [{ delta: 'ok' }];
+  };
+  const hos = await startTestDaemon({ ...brain, script });
+  const project = await hos.client.createProject(await tempGitRepo());
+  const topic = await newTopic(hos.client, project.id, 'switch');
+  const events = collect(hos.client);
+  const chat = await hos.client.addTopicChat(topic.id, { profile: 'life', model: 'claude-opus-5-5', effort: 'high' });
+  await events.until((es) => es.some((e) => e.type === 'context.loaded' && e.chatId === chat.id));
+  const specs = () => hos.agentRuntime.started.filter((s) => s.chatId === chat.id);
+  const replies = () => events.events.filter((e) => e.type === 'message.completed' && e.chatId === chat.id).length;
+  return { hos, chat, events, specs, contexts, replies };
+}
+
+test("switching an idle chat's profile restarts it on the same session with the new profile, keeps its model and tells it on its next turn", async () => {
+  const { hos, chat, events, specs, contexts, replies } = await switchDaemon();
+  await hos.client.sendMessage(chat.id, 'hello');
+  await events.until(() => replies() === 1);
+  const session = specs().at(-1)!.nativeId;
+
+  const switched = await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'after_turn' });
+  expect([switched.profile, switched.model, switched.effort]).toEqual(['engineer', 'claude-opus-5-5', 'high']);
+  const restarted = specs().at(-1)!;
+  expect(specs()).toHaveLength(2);
+  expect(restarted.resume).toBe(session);
+  expect(restarted.allowSkills).toEqual(['work-in', 'handoff']);
+  expect(restarted.profileAppend).toContain('engineer body.');
+  expect(restarted.profileAppend).not.toContain('life body.');
+  expect(restarted.model).toBe('claude-opus-5-5');
+  expect(events.events.find((e) => e.type === 'chat.profile')).toMatchObject({ chatId: chat.id, from: 'life', to: 'engineer' });
+
+  await hos.client.sendMessage(chat.id, 'carry on');
+  await events.until(() => replies() === 2);
+  expect(contexts.at(-1)).toContain("changed this chat's profile from life to engineer");
+  expect(contexts.at(-1)).toContain('1 skills (work-in)');
+  const state = (await hos.client.snapshot()).state;
+  expect(state.chats[chat.id]!.profile).toBe('engineer');
+  expect(state.timeline[chat.id]!.some((item) => item.kind === 'lifecycle' && item.text.startsWith('Profile: life → engineer'))).toBe(true);
+});
+
+test('a switch asked for after the turn waits for a mid-turn chat to finish its turn, then restarts it with the new profile', async () => {
+  const { hos, chat, events, specs, replies } = await switchDaemon();
+  await hos.client.sendMessage(chat.id, 'slow');
+  await events.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'running'));
+
+  const queued = await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'after_turn' });
+  expect(queued.profile).toBe('life');
+  expect(specs()).toHaveLength(1);
+  expect(events.events.find((e) => e.type === 'chat.profile')).toMatchObject({ to: 'engineer', queued: true });
+
+  await hos.clock.advance(60_000);
+  await events.until(() => replies() === 1);
+  await events.until(() => specs().length === 2);
+  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+  await events.until((es) => es.some((e) => e.type === 'chat.profile' && !e.queued));
+  expect((await hos.client.snapshot()).state.chats[chat.id]!.profile).toBe('engineer');
+});
+
+test('Stop and switch now restarts a mid-turn chat at once; an unknown profile or when is refused and the same profile changes nothing', async () => {
+  const { hos, chat, events, specs } = await switchDaemon();
+  await expect(hos.client.setChatPick(chat.id, { profile: 'nobody' })).rejects.toThrow(/no profile "nobody"/);
+  await expect(hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'later' as never })).rejects.toThrow(/when must be now or after_turn/);
+  expect((await hos.client.setChatPick(chat.id, { profile: 'life' })).profile).toBe('life');
+  expect(specs()).toHaveLength(1);
+
+  await hos.client.sendMessage(chat.id, 'slow');
+  await events.until((es) => es.some((e) => e.type === 'chat.state' && e.chatId === chat.id && e.state === 'running'));
+  expect((await hos.client.setChatPick(chat.id, { profile: 'engineer', when: 'now' })).profile).toBe('engineer');
+  expect(specs()).toHaveLength(2);
+  expect(specs().at(-1)!.allowSkills).toEqual(['work-in', 'handoff']);
+});
+
+test('the profile list carries what the switch preview compares: skill names, write scope, hidden tools, turn context and handoff skill', async () => {
+  const brain = await brainWithProfiles();
+  await profile(brain.brainDir, 'lead', 'description: leads\nskills: [work-in]\nwrite_scope: work_dir\nturn_context: [tasks]\nhide_tools: [Agent]\nhandoff_skill: lead-handoff');
+  const hos = await startTestDaemon(brain);
+  const byId = Object.fromEntries((await hos.client.profiles()).map((p) => [p.id, p]));
+  expect(byId.lead).toMatchObject({ skillNames: ['work-in'], writeScope: 'work_dir', hiddenTools: 1, turnContext: ['tasks'], handoffSkill: 'lead-handoff' });
+  expect(byId.generic).toMatchObject({ skillNames: null, writeScope: 'any', hiddenTools: 0, turnContext: [], handoffSkill: 'handoff' });
 });

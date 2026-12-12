@@ -1620,6 +1620,85 @@
   padding: 0 7px;
 }
 
+.browser-label {
+  font-size: var(--t-xs);
+  white-space: nowrap;
+}
+
+.composer .profile-sheet {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-xs);
+  color: var(--muted);
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.profile-sheet h4 {
+  margin: 0 0 6px;
+  font-size: var(--t-s);
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.profile-sheet dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+}
+
+.profile-sheet dt {
+  color: var(--faint);
+}
+
+.profile-sheet dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.profile-sheet .from {
+  color: var(--muted);
+}
+
+.profile-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.profile-skills span {
+  padding: 0 5px;
+  border-radius: var(--r-tag);
+  background: var(--raised);
+  font-family: var(--font-code);
+}
+
+.profile-skills .add {
+  color: var(--green-ink);
+  background: var(--go-tint);
+}
+
+.profile-skills .rem {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.profile-sheet-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.profile-sheet-acts .btn {
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: var(--t-xs);
+}
+
 .browser-switch.on {
   color: var(--green-ink);
   background: var(--go-tint);
@@ -1910,6 +1989,10 @@
   .cbar .pick,
   .mode-switch {
     height: 40px;
+  }
+
+  .browser-label {
+    display: none;
   }
 
   .slash-menu li {

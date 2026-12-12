@@ -65,7 +65,7 @@ test("each chat's tab is tinted with its profile colour, its composer border is 
   }
 });
 
-test('the new-chat profile picker hides spawn-only profiles, turns the Browser on for a browser profile, and remembers the last profile used in the topic', async ({ page }, info) => {
+test('the new-chat profile picker hides spawn-only profiles, leaves the Browser off even for a browser profile, and remembers the last profile used in the topic', async ({ page }, info) => {
   const write = (id: string, extra: string) => {
     const dir = join(process.env.HOS_E2E_BRAIN!, 'profiles', id);
     mkdirSync(dir, { recursive: true });
@@ -93,7 +93,7 @@ test('the new-chat profile picker hides spawn-only profiles, turns the Browser o
     await expect(composer.getByRole('menuitemradio', { name: 'hidden-e2e' })).toHaveCount(0);
     const browser = composer.getByRole('button', { name: 'Browser', exact: true });
     await composer.getByRole('menuitemradio', { name: 'browser-e2e' }).click();
-    await expect(browser).toHaveAttribute('aria-pressed', 'true');
+    await expect(browser).toHaveAttribute('aria-pressed', 'false');
     await chip.click();
     await composer.getByRole('menuitemradio', { name: 'remember-e2e' }).click();
     await expect(browser).toHaveAttribute('aria-pressed', 'false');
@@ -104,6 +104,51 @@ test('the new-chat profile picker hides spawn-only profiles, turns the Browser o
     await fresh();
     await expect(chip).toHaveAccessibleName('Profile: remember-e2e');
     await composer.screenshot({ path: info.outputPath(`profile-remembered-${info.project.name}.jpeg`), type: 'jpeg', quality: 90 });
+  } finally {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a running chat's Browser switch flips on and off, and its Profile chip previews and switches the profile", async ({ page }, info) => {
+  const write = (id: string, extra: string) => {
+    const dir = join(process.env.HOS_E2E_BRAIN!, 'profiles', id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'PROFILE.md'), `---\ndescription: ${id} profile\n${extra}---\n`);
+    return dir;
+  };
+  const dirs = [write('switch-from', 'skills: [tldr]\n'), write('switch-to', 'skills: [work-in]\nwrite_scope: work_dir\n')];
+  try {
+    const { topicId } = await newTopic({ title: `switch-${info.project.name}`, repo: tempGitRepo() });
+    const client = await api();
+    const chat = await client.addTopicChat(topicId, { profile: 'switch-from' });
+    await client.sendMessage(chat.id, 'before the switch');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await signIn(page);
+    await page.goto(topicHash(topicId, chat.id));
+    const pane = page.getByRole('main');
+    await expect(pane.getByText('Echo: before the switch', { exact: true })).toBeVisible();
+    const composer = pane.getByRole('form', { name: 'Composer' });
+
+    const browser = composer.getByRole('button', { name: 'Browser', exact: true });
+    await expect(browser).toHaveAttribute('aria-pressed', 'false');
+    await expect(browser).toBeEnabled();
+    await browser.click();
+    await expect(browser).toHaveAttribute('aria-pressed', 'true');
+    await expect(browser).toHaveText('Browser on');
+    await expect(pane.getByText('Browser turned on by you · applies from the chat’s next call')).toBeVisible();
+    await browser.click();
+    await expect(browser).toHaveAttribute('aria-pressed', 'false');
+
+    await composer.getByRole('button', { name: 'Profile: switch-from, change it for this chat' }).click();
+    await composer.getByRole('menuitemradio', { name: /^switch-to/ }).click();
+    const sheet = composer.getByRole('dialog', { name: 'Switch this chat to switch-to' });
+    await expect(sheet.getByText('+work-in')).toBeVisible();
+    await expect(sheet.getByText('the work folder only')).toBeVisible();
+    await composer.screenshot({ path: info.outputPath(`profile-switch-${info.project.name}.jpeg`), type: 'jpeg', quality: 90 });
+    await sheet.getByRole('button', { name: 'Switch now' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(composer.getByRole('button', { name: 'Profile: switch-to, change it for this chat' })).toBeVisible();
+    await expect(pane.getByText('Profile: switch-from → switch-to · by you · restarted on the same session')).toBeVisible();
   } finally {
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   }

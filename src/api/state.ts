@@ -271,6 +271,13 @@ function timelineEntry(state: State, event: HosEvent, existingItem: Lookup): { c
       });
     case 'chat.restarted':
       return noted(event.chatId, 'Restarted by you');
+    case 'chat.browser':
+      return noted(event.chatId, `Browser turned ${event.on ? 'on' : 'off'} by you · applies from the chat’s next call`);
+    case 'chat.profile':
+      return noted(
+        event.chatId,
+        event.queued ? `Profile switch to ${event.to} queued · after this turn` : `Profile: ${event.from} → ${event.to} · by you · restarted on the same session`,
+      );
     case 'context.refresh_failed':
       return noted(event.chatId, `Context refresh cancelled: ${event.problems.join('; ')}`);
     case 'context.refreshed':
@@ -495,6 +502,14 @@ function applyToRest(state: State, event: HosEvent): State {
     case 'chat.pick': {
       const chat = state.chats[event.chatId];
       return chat ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, model: event.model, effort: event.effort } } } : next;
+    }
+    case 'chat.browser': {
+      const chat = state.chats[event.chatId];
+      return chat ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, chrome: event.on } } } : next;
+    }
+    case 'chat.profile': {
+      const chat = state.chats[event.chatId];
+      return chat && !event.queued ? { ...next, chats: { ...state.chats, [chat.id]: { ...chat, profile: event.to } } } : next;
     }
     case 'chat.titled': {
       const chat = state.chats[event.chatId];

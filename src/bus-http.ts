@@ -149,7 +149,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
     'spawn',
     {
       description:
-        `Start another chat in your topic when work splits: by default a normal chat (role main) that ${owner()} can talk to, or a worker (edits code), reviewer (reads diffs, reports findings), scout (read-only research, returns a short summary). Use your own subagents first; about 2 extra chats per task is a guide, not a limit. The governor decides: max depth 2, a spawn-rate brake, and dedup (the same intent joins the existing chat). Retrying with the same client_request_id never starts a second chat. Workers share one worktree: split the work by files_owned so they run in parallel. A child always gets the hos tools, and the Chrome tools only with browser: true.`,
+        `Start another chat in your topic when work splits: by default a normal chat (role main) that ${owner()} can talk to, or a worker (edits code), reviewer (reads diffs, reports findings), scout (read-only research, returns a short summary). Use your own subagents first; about 2 extra chats per task is a guide, not a limit. The governor decides: max depth 2, a spawn-rate brake, and dedup (the same intent joins the existing chat). Retrying with the same client_request_id never starts a second chat. Workers share one worktree: split the work by files_owned so they run in parallel. A child always gets the hos tools; it starts with Browser off, and only ${owner()} can turn it on in its composer.`,
       inputSchema: {
         role: z.enum(['main', 'worker', 'reviewer', 'scout']).default('main'),
         intent: z.string().min(1).max(200).describe('one line; the dedup key'),
@@ -178,7 +178,7 @@ function busServer(hos: Hos, chatId: string, snags?: Snags): McpServer {
         agent: z.string().min(1).max(40).optional().describe("harness the child runs on: claude or the id of an installed ACP or plug-in harness; default: the child profile's harness, else your own harness"),
         model: z.string().min(1).max(60).optional().describe("model id for the child, as in that harness's model list; default: the child profile's model for that harness, else on the claude harness the brain's models.default (the cheaper-models brake can lower either); on another harness: your own on your harness, else that harness's default"),
         effort: z.enum(EFFORTS).optional().describe("effort for the child; default: the child profile's effort for that harness, else on the claude harness the brain's models.effort; on another harness: your own on your harness, else that harness's default"),
-        browser: z.boolean().optional().describe("the child gets the mcp__claude-in-chrome__* tools (Browser on); default: the child profile's browser setting, else off"),
+        browser: z.boolean().optional().describe(`ignored: every chat starts with Browser (Playwright in ${owner()}'s Chrome) off, and only ${owner()} turns it on`),
         notify: z.boolean().default(false).describe(`${ownerStart()} gets a push each time the child finishes a turn; only when they asked to be notified about it`),
         profile: z.string().regex(PROFILE_ID).optional().describe("the child's profile, a folder profiles/<id>/ in the brain (PROFILE.md with skills, instructions and limits, plus its SOUL, USER, MEMORY and RULES); default generic; your own profile may limit which you can start"),
         computer: z

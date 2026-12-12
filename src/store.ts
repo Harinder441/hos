@@ -2341,6 +2341,14 @@ export class Store {
     this.db.prepare('UPDATE chats SET model = ?, effort = ? WHERE id = ?').run(model, effort, id);
   }
 
+  setChatChrome(id: string, on: boolean): void {
+    this.db.prepare('UPDATE chats SET chrome = ? WHERE id = ?').run(Number(on), id);
+  }
+
+  setChatProfile(id: string, profile: string): void {
+    this.db.prepare('UPDATE chats SET profile = ? WHERE id = ?').run(profile, id);
+  }
+
   setChatTitle(id: string, title: string, naming: boolean): void {
     this.db.prepare('UPDATE chats SET title = ?, naming = ? WHERE id = ?').run(title, Number(naming), id);
   }

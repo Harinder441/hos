@@ -134,7 +134,7 @@ test('a send from here reaches the server chat labelled as from this computer, a
   expect(macTurns.filter((t) => t.input.includes('question while you were away'))).toHaveLength(1);
 }, 30_000);
 
-test('a server chat can’t send to a chat outside its topic roster, and a browser spawn on a server without Chrome is refused', async () => {
+test('a server chat can’t send to a chat outside its topic roster, and a browser spawn on a server without Chrome starts with Browser off', async () => {
   const { mac, server, onServer, onMac, spawn } = await world();
   const own = await server.client.createTopic({ title: 'Server only' });
   const local = await server.client.addTopicChat(own.id);
@@ -146,5 +146,7 @@ test('a server chat can’t send to a chat outside its topic roster, and a brows
   await server.clock.jump(5 * 60_000 + 1);
   await mac.client.computers(true);
   expect((await onMac('computers')).output).toMatch(/ · no Chrome$/m);
-  expect((await spawn('browse the shop', { browser: true })).reply).toMatchObject({ isError: true, output: `Spawn denied: ${SERVER} has no Chrome, so browser: true can’t run there.` });
+  const browsing = await spawn('browse the shop', { browser: true });
+  expect(browsing.reply).toMatchObject({ isError: false, output: expect.stringMatching(/^Spawned chat/) });
+  expect((await server.client.snapshot()).state.chats[browsing.childId!]!.chrome).toBe(false);
 }, 30_000);
