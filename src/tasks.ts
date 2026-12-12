@@ -154,6 +154,9 @@ export class Tasks {
     }
     if (patch.evidence !== undefined) next.evidence = patch.evidence.trim() || null;
     if (patch.state && patch.state !== task.state) {
+      if (task.step && by && (patch.state !== 'dropped' || by.lineageId !== this.stepChat(task)?.lineageId)) {
+        return { outcome: 'refused', text: `${task.ref} is a step for ${owner()}; only the chat that filed it may drop it, and only ${owner()} changes its state otherwise.` };
+      }
       const refusal = this.transition(task, by, patch);
       if (refusal) return { outcome: 'refused', text: refusal };
       next = { ...next, ...this.moved(task, by, patch) };
@@ -181,11 +184,17 @@ export class Tasks {
     if (task.state === 'done' || task.state === 'dropped') return { outcome: 'refused', text: `${task.ref} is already ${task.state}.` };
     const now = this.clock.now();
     this.save(task, { ...task, state: 'done', doneAt: now, question: null });
-    if (task.createdByChat) {
+    const chat = this.stepChat(task);
+    if (chat) {
       const reply = note?.trim() ? ` Their reply: ${note.trim().slice(0, 1000)}` : '';
-      this.store.insertNotice(task.createdByChat, `${owner()} did step ${task.ref}: ${task.title.split('\n')[0]!.slice(0, 200)}.${reply}`, now, task.state === 'blocked');
+      this.store.insertNotice(chat.id, `${owner()} did step ${task.ref}: ${task.title.split('\n')[0]!.slice(0, 200)}.${reply}`, now, task.state === 'blocked');
     }
     return { outcome: 'ok', text: `${task.ref} is done.` };
+  }
+
+  stepChat(task: Task): Chat | undefined {
+    const creator = task.createdByChat ? this.store.getChat(task.createdByChat) : undefined;
+    return creator && (this.store.chatsInLineage(creator.lineageId).at(-1) ?? creator);
   }
 
   setMirror(topicId: string, ref: string, mirrorId: string | null, auto: boolean): void {

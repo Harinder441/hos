@@ -306,7 +306,7 @@
   color: var(--faint);
 }
 
-.step.done .task-row {
+.step.st-done .task-row {
   opacity: 0.6;
 }
 

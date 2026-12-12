@@ -328,7 +328,13 @@ test('step_add files steps only the owner can do: chats cannot claim or close th
     expect.not.objectContaining({ step: true }),
   ]);
 
+  const unblock = await bus(hos, lead.id, 'task_update', { task: 'T2', state: 'open' });
+  const dropOthers = await bus(hos, lead.id, 'task_update', { task: 'T2', state: 'dropped', reason: 'not needed' });
+  expect(unblock).toMatchObject({ isError: true, output: expect.stringContaining('only the chat that filed it may drop it') });
+  expect(dropOthers.isError).toBe(true);
+
   await hos.client.updateTask(workspace.id, 'T2', { priority: 2 });
+  await hos.client.stopChat(a.id);
   const done = await hos.client.updateTask(workspace.id, 'T2', { state: 'done', note: '123456' });
   const woke = await stream.until((es) => es.some((e) => e.type === 'message.user' && e.chatId === a.id && e.from === 'hos' && e.text.includes('did step T2')));
   const again = await hos.client.updateTask(workspace.id, 'T2', { state: 'done' }).catch((e: Error) => e.message);

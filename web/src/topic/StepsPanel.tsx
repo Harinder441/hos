@@ -94,7 +94,7 @@ function StepRow(props: { topicId: string; step: Step; by: string; open: boolean
     if (await patch(body)) props.onDone();
   };
   return (
-    <li className={`task step ${step.status}${open ? ' open' : ''}`} aria-label={`${STATUS[step.status]} P${step.priority} ${first}`}>
+    <li className={`task step st-${step.status}${open ? ' open' : ''}`} aria-label={`${STATUS[step.status]} P${step.priority} ${first}`}>
       <div className="task-row">
         <button type="button" className="task-main" aria-expanded={open} title={`${STATUS[step.status]}: ${first}`} onClick={props.onToggle}>
           <span className={`task-pri mono${step.priority === 1 ? ' p1' : ''}`} title={task ? 'Priority, P1 is highest' : 'A chat is waiting: P1'}>
@@ -130,7 +130,7 @@ function StepRow(props: { topicId: string; step: Step; by: string; open: boolean
               {step.status === 'blocked' && (
                 <label className="task-evidence">
                   <span className="task-l">Reply to {by} (optional)</span>
-                  <input value={note} placeholder="A result or a code; it goes to the chat, not onto the step" onChange={(e) => setNote(e.target.value)} />
+                  <input value={note} autoComplete="off" placeholder="A result or a code; it goes to the chat, not onto the step" onChange={(e) => setNote(e.target.value)} />
                 </label>
               )}
               <div className="task-acts">

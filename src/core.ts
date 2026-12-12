@@ -2020,7 +2020,14 @@ export class Hos {
     const reply = this.tasks.update(topic.id, null, ref, patch);
     if (reply.outcome !== 'ok') throw new HosError(409, reply.text);
     const task = this.requireTask(topic.id, ref);
-    if (task.step && patch.state === 'done' && task.createdByChat) void this.flushChatNotices(task.createdByChat);
+    const chat = task.step && patch.state === 'done' ? this.tasks.stepChat(task) : undefined;
+    if (chat) {
+      if (chat.state === 'paused' && this.store.hasWakingNotices(chat.id) && !this.killSwitchFor(chat.topicId)) {
+        this.retired.delete(chat.id);
+        this.setState(chat.id, 'idle');
+      }
+      void this.flushChatNotices(chat.id);
+    }
     return task;
   }
 
